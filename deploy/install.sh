@@ -491,7 +491,10 @@ install_bff() {
   fi
 
   systemctl daemon-reload
-  systemctl enable --now syncclipboard-web
+  systemctl enable syncclipboard-web >/dev/null 2>&1 || true
+  # 必须 restart：服务已在运行时 enable --now 不会重启，升级会静默不生效
+  systemctl restart syncclipboard-web
+  log "服务已（重新）启动"
   sleep 1
   systemctl is-active --quiet syncclipboard-web || die "BFF 启动失败：journalctl -u syncclipboard-web -n 50"
 

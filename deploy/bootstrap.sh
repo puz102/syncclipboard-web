@@ -85,7 +85,7 @@ try_fetch() {
     if [ -z "$url" ]; then
       continue
     fi
-    if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 600 "$url" -o "$out" 2>/dev/null; then
+    if curl -fsSL --retry 2 --retry-delay 2 --connect-timeout 10 --max-time 180 "$url" -o "$out" 2>/dev/null; then
       log "下载成功：$url"
       return 0
     fi
@@ -140,6 +140,7 @@ case "$REF" in
 esac
 if [ "$FORCE_SOURCE" -eq 0 ] && [ "$IS_TAG" -eq 1 ]; then
   DIST_TAR="$TMP_DIR/dist.tar.gz"
+  log "下载预构建产物（约 400KB）…"
   DIST_PATH="https://github.com/$REPO/releases/download/$REF/syncclipboard-web-dist.tar.gz"
   # 刚打的 tag 可能还没上传完产物，releases/latest 只有产物就绪时才存在
   DIST_LATEST="https://github.com/$REPO/releases/latest/download/syncclipboard-web-dist.tar.gz"
