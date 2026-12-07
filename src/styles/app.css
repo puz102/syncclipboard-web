@@ -1445,6 +1445,35 @@ textarea:focus-visible {
     display: inline-flex;
   }
 
+  /* 手机：输入卡片压缩高度，操作行吸底，键盘弹出也够得着 */
+  .composer {
+    overflow: visible;
+  }
+
+  .composer__input {
+    height: 88px;
+    min-height: 88px;
+    resize: none;
+  }
+
+  .composer .card__foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg-soft);
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+
+  .content {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .statusbar {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   /* 手机顶栏空间紧张：状态只留圆点，控件都不许换行 */
   .topbar {
     gap: 8px;
