@@ -512,7 +512,13 @@ install_bff() {
   sleep 1
   systemctl is-active --quiet syncclipboard-web || die "BFF 启动失败：journalctl -u syncclipboard-web -n 50"
 
+  if [ "$PROXY" = "none" ]; then
+    log "BFF 已就绪：0.0.0.0:$BFF_PORT（无反向代理，由 CDN 直接回源）"
+    return
+  fi
+
   local conf="/etc/nginx/conf.d/$SITE_NAME.conf"
+  mkdir -p /etc/nginx/conf.d
   backup_conf "$conf"
   sed -e "s|__DOMAIN__|$DOMAIN|g" \
       -e "s|__BFF_PORT__|$BFF_PORT|g" \

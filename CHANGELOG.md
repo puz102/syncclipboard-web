@@ -2,6 +2,12 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.19] - 2026-12-07
+
+### 修复
+
+- `--proxy none` 时不再尝试写 nginx 配置（没装 nginx 会报 `/etc/nginx/conf.d/...: No such file or directory`）
+
 ## [1.0.18] - 2026-12-07
 
 ### 修复
