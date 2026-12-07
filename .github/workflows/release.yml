@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Typecheck + unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build
+        run: npx vite build
+
+      # 供 deploy/bootstrap.sh 直接下载，免去在服务器上装依赖和构建
+      - name: Package dist
+        run: tar -czf syncclipboard-web-dist.tar.gz -C dist .
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: syncclipboard-web-dist.tar.gz
+          generate_release_notes: true

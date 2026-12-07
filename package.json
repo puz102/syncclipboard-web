@@ -1,0 +1,46 @@
+{
+  "name": "syncclipboard-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SyncClipboard Web — 产品级网页客户端：浏览器里收发剪贴板、检索历史。",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --port 4173",
+    "bff": "node bff/server.mjs",
+    "mock": "node mock-server.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "verify": "npm run typecheck && npm run test && npm run build && npm run test:e2e"
+  },
+  "dependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "playwright-core": "^1.56.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/puz102/syncclipboard-web.git"
+  },
+  "homepage": "https://github.com/puz102/syncclipboard-web#readme",
+  "bugs": {
+    "url": "https://github.com/puz102/syncclipboard-web/issues"
+  }
+}

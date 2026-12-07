@@ -1,0 +1,71 @@
+# SyncClipboard Web — 两种部署拓扑
+#
+# 方案 A（推荐）：nginx 只做 TLS 终结，静态文件与 API 都交给 BFF。
+#   BFF 负责同源、会话 cookie、SSE、上游代理，nginx 不需要知道 SyncClipboard 协议。
+#
+# 方案 B：不用 BFF，nginx 直接托管 dist/ 并把 API 转给服务端。
+#   适合「只想要一个静态页面」的场景，但浏览器必须直发 Basic 凭据，
+#   且没有 SSE（退化为前端轮询）。
+
+# ───────────── 方案 A：nginx + BFF ─────────────
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name clip.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/clip.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/clip.example.com/privkey.pem;
+
+    client_max_body_size 2048m;
+    proxy_read_timeout   600s;
+    proxy_request_buffering off;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # SSE 必须关闭缓冲，否则浏览器收不到推送
+    location = /events {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Connection '';
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 24h;
+        chunked_transfer_encoding off;
+    }
+}
+
+# ───────────── 方案 B：纯静态 + 直连服务端 ─────────────
+# server {
+#     listen 443 ssl;
+#     http2 on;
+#     server_name clip.example.com;
+#
+#     root  /srv/syncclipboard-web/dist;
+#     index index.html;
+#     client_max_body_size 2048m;
+#
+#     location / {
+#         try_files $uri $uri/ /index.html;
+#     }
+#
+#     location ~ ^/(api|file)/ {
+#         proxy_pass http://127.0.0.1:5033;
+#         proxy_set_header Host $host;
+#         proxy_set_header Authorization $http_authorization;
+#         proxy_request_buffering off;
+#     }
+#
+#     location = /SyncClipboard.json {
+#         proxy_pass http://127.0.0.1:5033;
+#         proxy_set_header Host $host;
+#         proxy_set_header Authorization $http_authorization;
+#         add_header Cache-Control "no-store" always;
+#     }
+# }

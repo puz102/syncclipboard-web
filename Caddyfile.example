@@ -1,0 +1,23 @@
+# SyncClipboard Web — Caddy（自动 HTTPS，方案 A：交给 BFF）
+clip.example.com {
+	encode zstd gzip
+
+	# SSE 单独处理：必须禁用缓冲
+	@events path /events
+	handle @events {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 24h
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	request_body {
+		max_size 2GB
+	}
+}

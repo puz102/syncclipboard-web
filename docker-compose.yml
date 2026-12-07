@@ -1,0 +1,43 @@
+# SyncClipboard 服务端 + 网页客户端（BFF 同源部署）
+#
+#   SESSION_SECRET=$(openssl rand -hex 32) docker compose up -d
+#   打开 http://<host>:8080
+#
+# 生产环境请在前面再放一层 HTTPS 反代（Caddy / Traefik / nginx），
+# 并把 COOKIE_SECURE 保持默认（true），否则会话 cookie 会在 http 下被丢弃。
+
+services:
+  syncclipboard:
+    image: jericx/syncclipboard-server:latest
+    container_name: syncclipboard-server
+    restart: unless-stopped
+    environment:
+      SYNCCLIPBOARD_USERNAME: ${UPSTREAM_USER:-admin}
+      SYNCCLIPBOARD_PASSWORD: ${UPSTREAM_PASSWORD:-change-me}
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "5033"
+
+  web:
+    build: .
+    container_name: syncclipboard-web
+    restart: unless-stopped
+    depends_on:
+      - syncclipboard
+    environment:
+      PORT: "8080"
+      UPSTREAM: http://syncclipboard:5033
+      # 浏览器登录用（不是服务端账号）
+      WEB_USER: ${WEB_USER:-admin}
+      WEB_PASS: ${WEB_PASSWORD:-change-me-too}
+      # 必须替换成随机值：openssl rand -hex 32
+      SESSION_SECRET: ${SESSION_SECRET:-please-change-this-session-secret}
+      # BFF 注入给服务端的凭据
+      UPSTREAM_USER: ${UPSTREAM_USER:-admin}
+      UPSTREAM_PASS: ${UPSTREAM_PASSWORD:-change-me}
+      POLL_MS: "3000"
+      # 本地 http 调试时设成 false
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      - "8080:8080"

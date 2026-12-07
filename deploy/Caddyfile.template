@@ -1,0 +1,29 @@
+# Caddy 版（自动 HTTPS）。把 __DOMAIN__ 换成你的域名，__BFF_PORT__ 换成 BFF 端口。
+# 用法：caddy run --config deploy/Caddyfile
+__DOMAIN__ {
+	encode zstd gzip
+
+	@events path /events
+	handle @events {
+		reverse_proxy 127.0.0.1:__BFF_PORT__ {
+			flush_interval -1
+			transport http {
+				read_timeout 24h
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:__BFF_PORT__
+	}
+
+	request_body {
+		max_size 2GB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
