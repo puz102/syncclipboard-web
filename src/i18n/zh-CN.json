@@ -131,6 +131,8 @@
   "history.unsupportedHint": "当前剪贴板仍可正常收发。升级到 3.0+ 服务端后历史区会自动出现。",
   "login.lockedUpstream": "服务端地址由部署配置（config.json）指定，不可修改。",
   "login.credentialHint": "填服务端账号，或安装时终端打印的网页账号，两者都可以。",
+  "current.expand": "展开全文",
+  "current.collapse": "收起",
   "pane.content": "剪贴板",
   "pane.history": "历史",
   "item.copy": "复制到本机剪贴板",

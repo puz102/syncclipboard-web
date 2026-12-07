@@ -595,8 +595,6 @@ textarea:focus-visible {
 .current__text {
   margin: 0;
   padding: 12px;
-  max-height: 300px;
-  overflow: auto;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--bg-elev);
@@ -604,6 +602,31 @@ textarea:focus-visible {
   font-size: 13px;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 收起状态：截断 + 底部渐隐，避免出现「半行被切掉」的观感 */
+.current__text--clamped {
+  position: relative;
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.current__text--clamped::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 48px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), var(--bg-elev));
+  pointer-events: none;
+}
+
+.current__more {
+  margin-top: 6px;
+  font-size: 12px;
 }
 
 .current__image img {

@@ -12,6 +12,7 @@ export function CurrentCard() {
   const profile = state.profile;
   const [fullText, setFullText] = useState<string | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const isImage = profile?.type === ProfileType.Image && profile.hasData;
   const imageKey = isImage && profile ? `${profile.type}:${profile.hash}` : null;
@@ -85,7 +86,16 @@ export function CurrentCard() {
 
       <div className="card__body current">
         {profile.type === ProfileType.Text ? (
-          <pre className="current__text">{fullText ?? profile.text ?? ''}</pre>
+          <>
+            <pre className={`current__text${expanded ? '' : ' current__text--clamped'}`}>
+              {fullText ?? profile.text ?? ''}
+            </pre>
+            {(fullText ?? profile.text ?? '').length > 240 ? (
+              <button type="button" className="link current__more" onClick={() => setExpanded((v) => !v)}>
+                {expanded ? t('current.collapse') : t('current.expand')}
+              </button>
+            ) : null}
+          </>
         ) : null}
 
         {isImage ? (
