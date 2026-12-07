@@ -172,7 +172,8 @@ async function main() {
   await mobilePage.fill('[data-testid=login-user]', 'demo');
   await mobilePage.fill('[data-testid=login-pass]', 'demo');
   await mobilePage.click('[data-testid=login-submit]');
-  await mobilePage.waitForSelector('.item', { timeout: 15000 });
+  // 手机上默认显示「剪贴板」区域，历史在另一个标签页里
+  await mobilePage.waitForSelector('.composer', { timeout: 15000 });
   await sleep(1000);
   const mobileOut = path.join(ROOT, 'docs', 'screenshot-mobile.png');
   await mobilePage.screenshot({ path: mobileOut });

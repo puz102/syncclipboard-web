@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../app/AppProvider';
 import { isSecureContext } from '../../core/clipboard';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -14,6 +14,8 @@ import { useHotkeys } from '../../ui/useHotkeys';
 
 export function AppShell() {
   const { state, t, actions } = useApp();
+  // 只在手机宽度生效：两块区域二选一，各拿满整屏高度
+  const [pane, setPane] = useState<'content' | 'history'>('content');
 
   const connectionLabel = useMemo(() => {
     if (state.queueSize > 0) return `${t('conn.queued')} · ${state.queueSize}`;
@@ -44,7 +46,7 @@ export function AppShell() {
     : '—';
 
   return (
-    <div className="shell">
+    <div className={`shell shell--pane-${pane}`}>
       <header className="topbar">
         <div className="topbar__brand">
           <span className="topbar__logo" aria-hidden="true">
@@ -57,8 +59,29 @@ export function AppShell() {
 
         <span className={`conn conn--${state.connection}`} title={connectionLabel}>
           <i className="conn__dot" />
-          {connectionLabel}
+          <span className="conn__text">{connectionLabel}</span>
         </span>
+
+        <div className="pane-switch" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === 'content'}
+            className={pane === 'content' ? 'on' : ''}
+            onClick={() => setPane('content')}
+          >
+            {t('pane.content')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === 'history'}
+            className={pane === 'history' ? 'on' : ''}
+            onClick={() => setPane('history')}
+          >
+            {t('pane.history')}
+          </button>
+        </div>
 
         <div className="topbar__actions">
           <button type="button" className="icon-btn" onClick={() => actions.openDialog('palette')} title={t('nav.palette')} aria-label={t('nav.palette')}>
