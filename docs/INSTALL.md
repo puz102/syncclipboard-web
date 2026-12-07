@@ -94,6 +94,7 @@ sudo rm -rf /opt/syncclipboard-web /etc/syncclipboard-web
 | `--upstream` | 自动探测 | 服务端地址 |
 | `--upstream-ca` | 空 | 上游是 https 且私有 CA 时，给根证书 |
 | `--web-user` / `--web-pass` | `admin` / 随机 | 浏览器登录用 |
+| `--upstream-user` / `--upstream-pass` | 自动探测 | 服务端账号；不给就从服务端 `appsettings.json` 的 `AppSettings` 读 |
 | `--domain` / `--email` | 空 | 只有 `--proxy nginx` 时用得到（自动签证书） |
 | `--yes` | 关 | 跳过确认 |
 

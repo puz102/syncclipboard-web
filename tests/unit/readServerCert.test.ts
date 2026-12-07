@@ -62,10 +62,21 @@ describe('inspectServerCert', () => {
         Kestrel: { Certificates: { Default: { Path: path.join(dir, 'tls.crt'), KeyPath: path.join(dir, 'tls.key') } } },
       }),
     );
-    expect(inspectServerCert(file)).toEqual({
+    expect(inspectServerCert(file)).toMatchObject({
       cert: path.join(dir, 'tls.crt'),
       key: path.join(dir, 'tls.key'),
     });
+  });
+
+  it('also exposes AppSettings credentials', () => {
+    const file = writeConfig(
+      'creds.json',
+      JSON.stringify({
+        Kestrel: { Certificates: { Default: { Path: 'tls.crt', KeyPath: 'tls.key' } } },
+        AppSettings: { UserName: 'alice', Password: 's3cret' },
+      }),
+    );
+    expect(inspectServerCert(file)).toMatchObject({ user: 'alice', pass: 's3cret' });
   });
 
   it('resolves relative paths against the config directory', () => {
@@ -73,7 +84,7 @@ describe('inspectServerCert', () => {
       'rel.json',
       JSON.stringify({ Kestrel: { Certificates: { Default: { Path: 'tls.crt', KeyPath: 'tls.key' } } } }),
     );
-    expect(readServerCert(file)).toEqual({
+    expect(readServerCert(file)).toMatchObject({
       cert: path.join(dir, 'tls.crt'),
       key: path.join(dir, 'tls.key'),
     });
@@ -94,7 +105,7 @@ describe('inspectServerCert', () => {
         '}',
       ].join('\n'),
     );
-    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+    expect(readServerCert(file)).toMatchObject({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
   });
 
   it('is case-insensitive about Kestrel keys', () => {
@@ -102,7 +113,7 @@ describe('inspectServerCert', () => {
       'case.json',
       JSON.stringify({ kestrel: { certificates: { default: { path: 'tls.crt', keypath: 'tls.key' } } } }),
     );
-    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+    expect(readServerCert(file)).toMatchObject({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
   });
 
   it('supports endpoint-level certificates', () => {
@@ -117,7 +128,7 @@ describe('inspectServerCert', () => {
         },
       }),
     );
-    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+    expect(readServerCert(file)).toMatchObject({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
   });
 
   it('reports PFX configs instead of pretending success', () => {

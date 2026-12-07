@@ -178,7 +178,18 @@ export function inspectServerCert(configPath) {
   if (!cert || !key) {
     return { error: '证书配置缺少 Path 或 KeyPath' };
   }
-  return { cert, key };
+
+  // 顺带把服务端账号带出来，装 BFF 时直接注入，省掉手动填 UPSTREAM_USER/PASS
+  const appSettings = pick(config, 'AppSettings');
+  const user = appSettings ? pick(appSettings, 'UserName') : undefined;
+  const pass = appSettings ? pick(appSettings, 'Password') : undefined;
+
+  return {
+    cert,
+    key,
+    user: typeof user === 'string' ? user : '',
+    pass: typeof pass === 'string' ? pass : '',
+  };
 }
 
 /** 兼容旧接口：成功返回 {cert,key} 或 {pfx:true}，失败返回 null。 */
@@ -217,6 +228,9 @@ if (invokedDirectly) {
     process.exit(1);
   }
 
+  // 四行输出：证书 / 私钥 / 服务端账号 / 服务端密码（后两行可能为空）
   console.log(result.cert);
   console.log(result.key);
+  console.log(result.user || '');
+  console.log(result.pass || '');
 }

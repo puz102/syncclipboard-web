@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.11] - 2026-12-07
+
+### 新增
+
+- 服务端账号自动探测：从服务端 `appsettings.json` 的 `AppSettings.UserName/Password` 读出并写入 BFF，装完即可登录，不用再手动编辑 env
+- 新增 `--upstream-user` / `--upstream-pass` 覆盖自动探测值
+- 探测到占位账号 `your_username` / `your_password` 时明确警告会 401
+
 ## [1.0.10] - 2026-12-07
 
 ### 改进

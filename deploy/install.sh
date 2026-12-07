@@ -30,6 +30,10 @@ CONFIG_DIR=""
 UPSTREAM_CA=""
 UPSTREAM_CA_AUTO=0
 UPSTREAM_SERVERNAME=""
+UPSTREAM_USER_OPT=""
+UPSTREAM_PASS_OPT=""
+DETECTED_UPSTREAM_USER=""
+DETECTED_UPSTREAM_PASS=""
 WEB_USER_OPT=""
 WEB_PASS_OPT=""
 EXPECT_HOST=""
@@ -56,6 +60,8 @@ while [ $# -gt 0 ]; do
     --tls-key)    TLS_KEY="$2"; shift 2 ;;
     --upstream-ca) UPSTREAM_CA="$2"; shift 2 ;;
     --upstream-sni) UPSTREAM_SERVERNAME="$2"; shift 2 ;;
+    --upstream-user) UPSTREAM_USER_OPT="$2"; shift 2 ;;
+    --upstream-pass) UPSTREAM_PASS_OPT="$2"; shift 2 ;;
     --expect-host) EXPECT_HOST="$2"; shift 2 ;;
     --web-user)   WEB_USER_OPT="$2"; shift 2 ;;
     --web-pass)   WEB_PASS_OPT="$2"; shift 2 ;;
@@ -252,6 +258,8 @@ detect_server_cert() {
 
   TLS_CERT="$cert"
   TLS_KEY="$key"
+  DETECTED_UPSTREAM_USER="$(printf '%s\n' "$parsed" | sed -n '3p')"
+  DETECTED_UPSTREAM_PASS="$(printf '%s\n' "$parsed" | sed -n '4p')"
   log "使用的配置文件：$config"
   return 0
 }
@@ -382,6 +390,16 @@ install_bff() {
   svc_group="$(id -gn nobody 2>/dev/null || echo nogroup)"
   chown -R nobody:"$svc_group" "$BFF_DIR" 2>/dev/null || true
 
+  local upstream_user upstream_pass
+  upstream_user="$UPSTREAM_USER_OPT"
+  upstream_pass="$UPSTREAM_PASS_OPT"
+  if [ -z "$upstream_user" ]; then
+    upstream_user="$DETECTED_UPSTREAM_USER"
+  fi
+  if [ -z "$upstream_pass" ]; then
+    upstream_pass="$DETECTED_UPSTREAM_PASS"
+  fi
+
   local envfile="/etc/syncclipboard-web/env"
   if [ -f "$envfile" ]; then
     warn "$envfile 已存在，保留原有密钥与账号"
@@ -406,8 +424,8 @@ install_bff() {
       echo "SESSION_SECRET=$secret"
       echo "# BFF 注入给服务端的凭据"
       echo "UPSTREAM=$UPSTREAM"
-      echo "UPSTREAM_USER="
-      echo "UPSTREAM_PASS="
+      echo "UPSTREAM_USER=$upstream_user"
+      echo "UPSTREAM_PASS=$upstream_pass"
       if [ -n "$UPSTREAM_SERVERNAME" ]; then
         echo "UPSTREAM_SERVERNAME=$UPSTREAM_SERVERNAME"
       fi
@@ -440,7 +458,14 @@ install_bff() {
     chmod 600 "$envfile"
     log "已生成 $envfile"
     log "网页登录密码：$webpass"
-    warn "请编辑 $envfile 填入 UPSTREAM_USER / UPSTREAM_PASS（服务端账号）"
+    if [ "$upstream_user" = "your_username" ] || [ "$upstream_pass" = "your_password" ]; then
+      warn "服务端配置里还是占位账号 your_username / your_password，登录会 401。"
+      warn "先改服务端 appsettings.json 的 AppSettings，再重跑安装；或用 --upstream-user/--upstream-pass 指定"
+    elif [ -n "$upstream_user" ]; then
+      log "已注入服务端账号：$upstream_user"
+    else
+      warn "没拿到服务端账号，请编辑 $envfile 填入 UPSTREAM_USER / UPSTREAM_PASS"
+    fi
   fi
 
   sed -e "s|__BFF_DIR__|$BFF_DIR|g" \
