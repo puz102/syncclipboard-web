@@ -1480,6 +1480,11 @@ textarea:focus-visible {
     display: inline-flex;
   }
 
+  /* 手机：卡片不许被 flex 压缩，否则子元素会溢出压住上面的按钮 */
+  .content > * {
+    flex: none;
+  }
+
   /* 手机：输入卡片压缩高度，操作行吸底，键盘弹出也够得着 */
   .composer {
     overflow: visible;
