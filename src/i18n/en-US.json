@@ -130,6 +130,7 @@
   "history.unsupported": "This server has no history API",
   "history.unsupportedHint": "Clipboard sync still works. Upgrade to a 3.0+ server to unlock history.",
   "login.lockedUpstream": "Server URL is fixed by the deployment config (config.json).",
+  "login.credentialHint": "Use your server account, or the web account printed by the installer — either works.",
   "error.clipboard": "The browser refused clipboard access — copy manually",
   "insecure.title": "Insecure context (HTTP)",
   "insecure.hint": "Sync and text copy fall back gracefully; image copy and PWA install/offline are disabled by the browser. Use HTTPS to restore them."

@@ -78,6 +78,7 @@ export function LoginView() {
           value={pass}
           onChange={(event) => setPass(event.target.value)}
           autoComplete="current-password"
+          hint={t('login.credentialHint')}
           required
           data-testid="login-pass"
         />

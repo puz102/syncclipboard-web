@@ -141,9 +141,33 @@ function sign(value) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
 }
 
-function makeSessionCookie(user) {
-  const payload = Buffer.from(JSON.stringify({ u: user, exp: Date.now() + 30 * 864e5 })).toString('base64url');
-  return `${payload}.${sign(payload)}`;
+const CRED_KEY = crypto.createHash('sha256').update('scw-cred:' + SESSION_SECRET).digest();
+
+/** 会话里保存上游凭据时用 AES-256-GCM 加密，cookie 是 HttpOnly，JS 读不到。 */
+function sealCreds(creds) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', CRED_KEY, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(creds), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
+}
+
+function openCreds(token) {
+  try {
+    const buf = Buffer.from(token, 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', CRED_KEY, buf.subarray(0, 12));
+    decipher.setAuthTag(buf.subarray(12, 28));
+    const plain = Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
+    return JSON.parse(plain);
+  } catch {
+    return null;
+  }
+}
+
+function makeSessionCookie(user, creds) {
+  const payload = { u: user, exp: Date.now() + 30 * 864e5 };
+  if (creds) payload.c = sealCreds(creds);
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${encoded}.${sign(encoded)}`;
 }
 
 function readSessionCookie(req) {
@@ -172,9 +196,9 @@ function readSessionCookie(req) {
   return null;
 }
 
-function sessionHeader(user) {
+function sessionHeader(user, creds) {
   const secure = process.env.COOKIE_SECURE === 'false' ? '' : '; Secure';
-  return `scw_session=${makeSessionCookie(user)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`;
+  return `scw_session=${makeSessionCookie(user, creds)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`;
 }
 
 function clearHeader() {
@@ -249,9 +273,29 @@ function sendFile(req, res, filePath, status = 200) {
 }
 
 /* ── 上游代理 ─────────────────────────────────────── */
-function upstreamAuthHeader() {
+/** 用服务端账号登录成功后，轮询等后台请求也用这套凭据。 */
+let runtimeUpstreamAuth = null;
+
+function basicFor(user, pass) {
+  return 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64');
+}
+
+function upstreamAuthHeader(req) {
+  const session = req ? readSessionCookie(req) : null;
+  if (session && session.c) {
+    const creds = openCreds(session.c);
+    if (creds && creds.u) return basicFor(creds.u, creds.p);
+  }
+  if (runtimeUpstreamAuth) return runtimeUpstreamAuth;
   if (!UPSTREAM_USER) return null;
-  return 'Basic ' + Buffer.from(`${UPSTREAM_USER}:${UPSTREAM_PASS}`).toString('base64');
+  return basicFor(UPSTREAM_USER, UPSTREAM_PASS);
+}
+
+/** 拿这组账号去问服务端：能读到 /SyncClipboard.json 就算有效。 */
+function verifyUpstreamBasic(user, pass) {
+  return upstreamGet('/SyncClipboard.json', { authorization: basicFor(user, pass) }).then(
+    (response) => response.status >= 200 && response.status < 300,
+  );
 }
 
 function proxy(req, res, upstreamPath, search) {
@@ -262,7 +306,7 @@ function proxy(req, res, upstreamPath, search) {
   delete headers['transfer-encoding'];
   delete headers['upgrade'];
 
-  const injected = upstreamAuthHeader();
+  const injected = upstreamAuthHeader(req);
   if (injected) headers.authorization = injected;
 
   const lib = UPSTREAM.protocol === 'https:' ? https : http;
@@ -462,13 +506,28 @@ async function handleRequest(req, res) {
         sendJson(res, 400, { error: 'invalid json' });
         return;
       }
-      const userOk = typeof body.user === 'string' && body.user === WEB_USER;
-      const passOk = typeof body.pass === 'string' && body.pass === WEB_PASS;
-      if (!userOk || !passOk) {
-        sendJson(res, 401, { error: 'invalid credentials' });
-        return;
+      const isWebAccount =
+        typeof body.user === 'string' && body.user === WEB_USER && body.pass === WEB_PASS;
+
+      // 也接受服务端自己的账号：拿它去问一次上游，通了就把凭据封进会话
+      let upstreamCreds = null;
+      if (!isWebAccount) {
+        const looksValid = typeof body.user === 'string' && body.user && typeof body.pass === 'string';
+        if (looksValid && (await verifyUpstreamBasic(body.user, body.pass))) {
+          upstreamCreds = { u: body.user, p: body.pass };
+          runtimeUpstreamAuth = basicFor(body.user, body.pass);
+        } else {
+          sendJson(res, 401, { error: 'invalid credentials' });
+          return;
+        }
       }
-      sendJson(res, 200, { mode: 'session', user: body.user }, { 'Set-Cookie': sessionHeader(body.user) });
+
+      sendJson(
+        res,
+        200,
+        { mode: 'session', user: body.user, upstream: Boolean(upstreamCreds) },
+        { 'Set-Cookie': sessionHeader(body.user, upstreamCreds) },
+      );
       return;
     }
     if (req.method === 'DELETE') {

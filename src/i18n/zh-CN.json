@@ -130,6 +130,7 @@
   "history.unsupported": "该服务端不支持历史同步",
   "history.unsupportedHint": "当前剪贴板仍可正常收发。升级到 3.0+ 服务端后历史区会自动出现。",
   "login.lockedUpstream": "服务端地址由部署配置（config.json）指定，不可修改。",
+  "login.credentialHint": "填服务端账号，或安装时终端打印的网页账号，两者都可以。",
   "error.clipboard": "浏览器拒绝了剪贴板写入，请手动选中复制",
   "insecure.title": "当前是 HTTP 非安全上下文",
   "insecure.hint": "同步、文本复制已降级兼容；复制图片与「安装为应用 / 离线缓存」被浏览器禁用。换成 HTTPS 即可全部恢复。"
