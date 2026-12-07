@@ -188,7 +188,34 @@ const HistoryItem = memo(function HistoryItem({ record }: { record: HistoryRecor
         </div>
       )}
 
-      <div className="item__sub">{formatSize(record.size)}</div>
+      <div className="item__sub">
+        <span>{formatSize(record.size)}</span>
+        <span className="grow" />
+        <button
+          type="button"
+          className="item__copy"
+          title={t('item.copy')}
+          aria-label={t('item.copy')}
+          onClick={(event) => {
+            event.stopPropagation();
+            void actions.copyRecord(record);
+          }}
+        >
+          <Icon name="copy" size={13} />
+        </button>
+        <button
+          type="button"
+          className="item__copy"
+          title={t('item.download')}
+          aria-label={t('item.download')}
+          onClick={(event) => {
+            event.stopPropagation();
+            void actions.downloadRecord(record);
+          }}
+        >
+          <Icon name="download" size={13} />
+        </button>
+      </div>
     </div>
   );
 });

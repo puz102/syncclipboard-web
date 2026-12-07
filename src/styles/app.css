@@ -932,8 +932,44 @@ textarea:focus-visible {
 
 .item__sub {
   margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   color: var(--fg-mute);
+}
+
+/* 行内快捷操作：默认隐藏，悬停或键盘聚焦时出现 */
+.item__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-mute);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.item:hover .item__copy,
+.item:focus-within .item__copy {
+  opacity: 1;
+}
+
+.item__copy:hover {
+  background: var(--bg-hover, rgba(127, 127, 127, 0.14));
+  color: var(--fg);
+}
+
+@media (hover: none) {
+  .item__copy {
+    opacity: 1;
+  }
 }
 
 .bulkbar {
