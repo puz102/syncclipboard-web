@@ -85,7 +85,7 @@ try_fetch() {
     if [ -z "$url" ]; then
       continue
     fi
-    if curl -fsSL --connect-timeout 8 --max-time 600 "$url" -o "$out" 2>/dev/null; then
+    if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 600 "$url" -o "$out" 2>/dev/null; then
       log "下载成功：$url"
       return 0
     fi
@@ -97,7 +97,7 @@ try_fetch() {
 # 没指定 --ref 就解析最新发布版本：默认走预构建产物，而不是从源码构建
 if [ -z "$REF" ]; then
   log "未指定 --ref，解析最新发布版本…"
-  LATEST="$(curl -fsSL -m 10 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | sed 's/.*"tag_name": *"//' | sed 's/"$//' || true)"
+  LATEST="$(curl -fsSL --retry 2 --retry-delay 1 -m 15 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | sed 's/.*"tag_name": *"//' | sed 's/"$//' || true)"
   if [ -n "$LATEST" ]; then
     REF="$LATEST"
     log "使用最新发布：$REF"
