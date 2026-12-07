@@ -53,16 +53,16 @@ React 19 + TypeScript + Vite 构建，零运行时依赖；自带 BFF、离线�
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo bash -s -- \
-  --ref v1.0.12 --proxy none --mode bff --listen-port 5034
+  --proxy none --mode bff --listen-port 5034
 ```
 
-`--ref` 指向 tag 时会直接下 Release 里的预构建产物，不需要装 Node、不需要构建；去掉它就用 `main` 分支从源码构建（需要 Node 20+，几分钟）。
+默认自动解析最新发布版本，直接下 Release 里的预构建产物：**不需要 Node、不需要构建**，几十秒装完。想锁定版本加 `--ref v1.0.12`；想用分支源码构建加 `--ref main`。
 
 国内拉不动 `raw.githubusercontent.com` 时，换成 jsDelivr：
 
 ```bash
 curl -fsSL https://cdn.jsdelivr.net/gh/puz102/syncclipboard-web@main/deploy/bootstrap.sh -o /tmp/bootstrap.sh
-sudo bash /tmp/bootstrap.sh --ref v1.0.12 --proxy none --mode bff --listen-port 5034
+sudo bash /tmp/bootstrap.sh --proxy none --mode bff --listen-port 5034
 ```
 
 **其余全部自动**：上游地址试本机 5033 / 5032 / 8080 找服务端；TLS 证书从服务端 `appsettings.json` 读出并复用；服务端账号从同一份配置的 `AppSettings` 读出；上游是 https 时自动用内置的 Cloudflare 源服务器根证书。探测不到时才需要 `--upstream`、`--config`、`--tls-cert/--tls-key`、`--upstream-user/--upstream-pass`。

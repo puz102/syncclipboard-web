@@ -24,7 +24,8 @@ set -euo pipefail
 trap 'printf "\033[1;31m[fail]\033[0m 命令执行失败（第 %s 行）：%s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 REPO_DEFAULT="puz102/syncclipboard-web"
-REF_DEFAULT="main"
+# 留空 = 自动解析最新发布版本，用它的预构建产物，不需要 Node、不需要构建
+REF_DEFAULT=""
 MIRRORS_DEFAULT="https://ghproxy.net/ https://ghfast.top/ https://gh-proxy.com/"
 
 REPO="$REPO_DEFAULT"
@@ -93,6 +94,19 @@ try_fetch() {
   return 1
 }
 
+# 没指定 --ref 就解析最新发布版本：默认走预构建产物，而不是从源码构建
+if [ -z "$REF" ]; then
+  log "未指定 --ref，解析最新发布版本…"
+  LATEST="$(curl -fsSL -m 10 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | sed 's/.*"tag_name": *"//' | sed 's/"$//' || true)"
+  if [ -n "$LATEST" ]; then
+    REF="$LATEST"
+    log "使用最新发布：$REF"
+  else
+    REF="main"
+    warn "解析不到最新发布版本，回退到 main 分支（将从源码构建，需要 Node 20+）"
+  fi
+fi
+
 log "仓库 $REPO @ $REF"
 
 # ── 源码包 ────────────────────────────────────────────────────
@@ -145,9 +159,9 @@ fi
 
 if [ "$USE_PREBUILT" -eq 0 ]; then
   if [ "$IS_TAG" -eq 0 ]; then
-    log "分支 $REF 没有预构建产物，只能从源码构建（想跳过构建：加 --ref <最新 tag>）"
+    log "分支 $REF 没有预构建产物，只能从源码构建（去掉 --ref 就会用最新发布的产物）"
   fi
-  log "没有可用预构建产物，改为从源码构建"
+  log "改为从源码构建"
   command -v node >/dev/null 2>&1 || die "构建需要 Node.js 20 以上：https://nodejs.org 或 apt-get install -y nodejs"
   NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
   if [ "$NODE_MAJOR" -lt 20 ]; then
