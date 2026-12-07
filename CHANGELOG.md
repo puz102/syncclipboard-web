@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.2] - 2026-12-07
+
+### 新增
+
+- 安装脚本自动探测服务端 TLS 证书：从运行中的服务端 `appsettings.json` 读取 `Kestrel:Certificates:Default` 的 `Path` / `KeyPath` 并复用，不再需要手动查找
+- 新增 `--config` 参数，指定服务端配置所在目录
+- 新增 `scripts/read-server-cert.mjs`：解析 JSONC 配置（保留字符串里的 `//`），支持相对路径与 PFX 检测，附带单元测试
+
+### 变更
+
+- 文档简化：安装只需决定监听端口，上游与证书均可自动探测
+
 ## [1.0.1] - 2026-12-07
 
 ### 变更

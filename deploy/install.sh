@@ -26,6 +26,7 @@ BFF_DIR="/opt/syncclipboard-web"
 BFF_PORT="8080"
 TLS_CERT=""
 TLS_KEY=""
+CONFIG_DIR=""
 UPSTREAM_CA=""
 WEB_USER_OPT=""
 WEB_PASS_OPT=""
@@ -48,6 +49,7 @@ while [ $# -gt 0 ]; do
     --dir)        TARGET_DIR="$2"; shift 2 ;;
     --bff-port)   BFF_PORT="$2"; shift 2 ;;
     --listen-port) BFF_PORT="$2"; shift 2 ;;
+    --config)     CONFIG_DIR="$2"; shift 2 ;;
     --tls-cert)   TLS_CERT="$2"; shift 2 ;;
     --tls-key)    TLS_KEY="$2"; shift 2 ;;
     --upstream-ca) UPSTREAM_CA="$2"; shift 2 ;;
@@ -66,6 +68,14 @@ log()  { printf '\033[1;34m[web]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m[fail]\033[0m %s\n' "$*" >&2; exit 1; }
 
+SELF_DIR="$(dirname "$0")"
+pushd "$SELF_DIR" >/dev/null
+SCRIPT_DIR="$(pwd)"
+popd >/dev/null
+pushd "$SCRIPT_DIR/.." >/dev/null
+REPO_DIR="$(pwd)"
+popd >/dev/null
+
 [ "$(id -u)" -eq 0 ] || die "请用 root 运行（sudo ./deploy/install.sh ...）"
 if [ "$MODE" != "static" ] && [ "$MODE" != "bff" ]; then
   die "--mode 只能是 static 或 bff"
@@ -79,13 +89,6 @@ if [ "$PROXY" = "none" ] && [ "$MODE" != "bff" ]; then
 fi
 if [ "$PROXY" != "none" ] && [ -z "$DOMAIN" ]; then
   die "缺少 --domain；如果你的 HTTPS 由 CDN/源站规则终结，请用 --proxy none --mode bff"
-fi
-if [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; then
-  if [ -z "$TLS_CERT" ] || [ -z "$TLS_KEY" ]; then
-    die "--tls-cert 与 --tls-key 必须同时提供"
-  fi
-  [ -r "$TLS_CERT" ] || die "读不到证书：$TLS_CERT"
-  [ -r "$TLS_KEY" ] || die "读不到私钥：$TLS_KEY"
 fi
 if [ -n "$UPSTREAM_CA" ]; then
   [ -r "$UPSTREAM_CA" ] || die "读不到上游 CA：$UPSTREAM_CA"
@@ -147,13 +150,59 @@ case "$UPSTREAM" in
     ;;
 esac
 
-SELF_DIR="$(dirname "$0")"
-pushd "$SELF_DIR" >/dev/null
-SCRIPT_DIR="$(pwd)"
-popd >/dev/null
-pushd "$SCRIPT_DIR/.." >/dev/null
-REPO_DIR="$(pwd)"
-popd >/dev/null
+# ── 证书：没给就尝试从服务端配置里读（省掉手动找路径）──────────
+detect_server_cert() {
+  local pid dir config parsed cert key
+  config=""
+  for dir in "$CONFIG_DIR" . /app/data /etc/syncclipboard; do
+    if [ -n "$dir" ] && [ -f "$dir/appsettings.json" ]; then
+      config="$dir/appsettings.json"
+      break
+    fi
+  done
+  if [ -z "$config" ] && command -v pgrep >/dev/null 2>&1; then
+    pid="$(pgrep -f SyncClipboard.Server 2>/dev/null | head -n1)"
+    if [ -n "$pid" ]; then
+      dir="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+      if [ -n "$dir" ] && [ -f "$dir/appsettings.json" ]; then
+        config="$dir/appsettings.json"
+      fi
+    fi
+  fi
+  [ -n "$config" ] || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  parsed="$(node "$REPO_DIR/scripts/read-server-cert.mjs" "$config" 2>/dev/null || true)"
+  [ -n "$parsed" ] || return 1
+  cert="$(printf '%s\n' "$parsed" | sed -n '1p')"
+  key="$(printf '%s\n' "$parsed" | sed -n '2p')"
+  [ -n "$cert" ] || return 1
+  [ -n "$key" ] || return 1
+  [ -f "$cert" ] || return 1
+  [ -f "$key" ] || return 1
+  TLS_CERT="$cert"
+  TLS_KEY="$key"
+  log "使用的配置文件：$config"
+  return 0
+}
+
+if [ -z "$TLS_CERT" ] && [ "$MODE" = "bff" ]; then
+  log "未指定 --tls-cert，尝试从服务端 appsettings.json 自动探测…"
+  if detect_server_cert; then
+    log "探测到证书：$TLS_CERT"
+    log "探测到私钥：$TLS_KEY"
+  else
+    warn "没探测到证书（服务端可能没开 HTTPS，或未安装 node）。"
+    warn "需要 HTTPS 时请显式指定 --tls-cert/--tls-key，见 docs/INSTALL.md。"
+  fi
+fi
+
+if [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; then
+  if [ -z "$TLS_CERT" ] || [ -z "$TLS_KEY" ]; then
+    die "--tls-cert 与 --tls-key 必须同时提供"
+  fi
+  [ -r "$TLS_CERT" ] || die "读不到证书：$TLS_CERT"
+  [ -r "$TLS_KEY" ] || die "读不到私钥：$TLS_KEY"
+fi
 
 DIST_DIR="$REPO_DIR/dist"
 [ -f "$DIST_DIR/index.html" ] || die "找不到 $DIST_DIR/index.html，先在仓库根目录执行 npm run build"

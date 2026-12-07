@@ -53,11 +53,10 @@ React 19 + TypeScript + Vite 构建，零运行时依赖；自带 BFF、离线�
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/bootstrap.sh | sudo bash -s -- \
-  --repo <owner>/<repo> \
-  --proxy none --mode bff --listen-port 5034 \
-  --upstream http://127.0.0.1:5032 \
-  --tls-cert /你的证书路径 --tls-key /你的私钥路径
+  --proxy none --mode bff --listen-port 5034
 ```
+
+上游地址与 TLS 证书都会自动探测：脚本试本机 5032 / 5033 / 8080 找服务端，并从服务端 `appsettings.json` 读出 `Kestrel:Certificates:Default` 的证书与私钥直接复用。探测不到时再用 `--upstream`、`--config` 或 `--tls-cert/--tls-key` 显式指定。
 
 `bootstrap.sh` 自己的参数只有四个，必须写在最前面：`--repo`（默认 `puz102/syncclipboard-web`）、`--ref`（分支或 tag）、`--source`（强制源码构建）、`--keep`（保留临时目录）。**其余参数原样透传给 `deploy/install.sh`**：`--mode`、`--proxy`、`--domain`、`--upstream`、`--upstream-ca`、`--listen-port`、`--tls-cert/--tls-key`、`--web-user/--web-pass`、`--email`、`--yes`。
 

@@ -1,14 +1,9 @@
 # 安装（最短路径）
 
-你只需要决定 **3 个值**，其余全部自动：
+你只需要决定 **1 个值**：网页端的监听端口（必须等于 CDN 回源规则里配的那个）。
 
-| 值 | 从哪来 | 例子 |
-|---|---|---|
-| 网页端端口 | 你在 Cloudflare 回源规则里给网页域名配的端口 | `5034` |
-| 证书文件 | 服务端 `appsettings.json` 里 `Kestrel:Certificates:Default` 的 `Path` | `/etc/syncclipboard-web/tls.crt` |
-| 私钥文件 | 同上，`KeyPath` | `/etc/syncclipboard-web/tls.key` |
-
-**上游地址不用填**——安装脚本会自己探测本机 5032 / 5033 / 8080，优先用 http 那个。
+**上游地址自动探测**——安装脚本会试本机 5032 / 5033 / 8080，优先用 http 那个。
+**证书自动探测**——从正在运行的服务端进程的 `appsettings.json` 里读 `Kestrel:Certificates:Default` 的 `Path` / `KeyPath`，读到就直接复用。
 
 > `8080` 只是 `--listen-port` 的**默认值**，与 CDN 回源规则无关。回源端口是多少，`--listen-port` 就写多少。
 > 探测列表里的 `8080` 是另一回事——那是在猜服务端可能监听在哪，探不到就跳过，不会成为对外端口。
@@ -19,7 +14,14 @@
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo bash -s -- \
-  --proxy none --mode bff --listen-port 5034 \
+  --proxy none --mode bff --listen-port 5034
+```
+
+证书会自动从服务端配置里读出来，日志里会打印 `探测到证书：…`。探测失败（服务端没开 HTTPS、没装 node、配置文件不在默认位置）时，再显式指定：
+
+```bash
+  --config /服务端工作目录 \
+  # 或
   --tls-cert /证书路径 --tls-key /私钥路径
 ```
 
@@ -38,9 +40,10 @@ sudo systemctl status syncclipboard-web --no-pager
 ```bash
 curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo bash -s -- \
   --proxy none --mode bff --listen-port 5034 \
-  --upstream http://服务端IP:5033 \
-  --tls-cert /证书路径 --tls-key /私钥路径
+  --upstream http://服务端IP:5033
 ```
+
+跨机器时证书不在本机，需要把服务端那两个文件拷过来再用 `--tls-cert/--tls-key` 指过去，或者让那一层 TLS 由别的组件终结。
 
 ## 情况 C：先在本机试，不上 HTTPS
 
@@ -86,7 +89,8 @@ sudo rm -rf /opt/syncclipboard-web /etc/syncclipboard-web
 | `--mode bff\|static` | `static` | `bff` 会跑一个 Node 进程（推荐，带 SSE 与凭据隔离） |
 | `--proxy auto\|nginx\|none` | `auto` | `none` = 不装 nginx，交给 CDN 回源 |
 | `--listen-port` | `8080` | BFF 监听端口。**必须**改成 Cloudflare 回源规则里的那个端口（你是 5034） |
-| `--tls-cert` / `--tls-key` | 空 | 给了就用 HTTPS 监听（Full strict 必须给） |
+| `--tls-cert` / `--tls-key` | 自动探测 | 给了就用 HTTPS 监听；不给则从服务端 `appsettings.json` 读 |
+| `--config` | 空 | 服务端配置所在目录（自动探测失败时用） |
 | `--upstream` | 自动探测 | 服务端地址 |
 | `--upstream-ca` | 空 | 上游是 https 且私有 CA 时，给根证书 |
 | `--web-user` / `--web-pass` | `admin` / 随机 | 浏览器登录用 |
