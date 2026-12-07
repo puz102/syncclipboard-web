@@ -141,7 +141,9 @@ esac
 if [ "$FORCE_SOURCE" -eq 0 ] && [ "$IS_TAG" -eq 1 ]; then
   DIST_TAR="$TMP_DIR/dist.tar.gz"
   DIST_PATH="https://github.com/$REPO/releases/download/$REF/syncclipboard-web-dist.tar.gz"
-  if try_fetch "$DIST_TAR" "$DIST_PATH"; then
+  # 刚打的 tag 可能还没上传完产物，releases/latest 只有产物就绪时才存在
+  DIST_LATEST="https://github.com/$REPO/releases/latest/download/syncclipboard-web-dist.tar.gz"
+  if try_fetch "$DIST_TAR" "$DIST_PATH" "$DIST_LATEST"; then
     USE_PREBUILT=1
   else
     for M in $MIRRORS; do
@@ -165,7 +167,7 @@ if [ "$USE_PREBUILT" -eq 0 ]; then
   command -v node >/dev/null 2>&1 || die "构建需要 Node.js 20 以上：https://nodejs.org 或 apt-get install -y nodejs"
   NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
   if [ "$NODE_MAJOR" -lt 20 ]; then
-    die "Node.js 版本过低（当前 $(node -v)），需要 20 以上"
+    die "Node.js 版本过低（当前 $(node -v)），需要 20 以上。想跳过构建：加 --ref <最新 tag>（用 Release 预构建产物）"
   fi
   command -v npm >/dev/null 2>&1 || die "缺少 npm"
   log "安装依赖（约 100MB，几分钟，取决于网络）"
