@@ -2,25 +2,19 @@
 /**
  * 从 SyncClipboard 服务端的 appsettings.json 里读出 TLS 证书路径。
  *
- * 官方非 Docker 部署的配置形如：
- *   "Kestrel": {
- *     "Endpoints": { "https": { "Url": "https://*:5033" } },
- *     "Certificates": { "Default": { "Path": "/path/to/pem", "KeyPath": "/path/to/pem_key" } }
- *   }
+ * 支持三种写法（大小写不敏感、容忍尾逗号与注释）：
+ *   1. Kestrel:Certificates:Default: { Path, KeyPath }
+ *   2. Kestrel:Endpoints:https:Certificate: { Path, KeyPath }   （端点级证书）
+ *   3. PFX：{ Path, Password } —— 会明确报错并给出转换命令
  *
  * 输出（stdout，两行）：证书绝对路径 / 私钥绝对路径
- * 退出码：0 成功，1 没配证书或读不出来，2 用法错误
- *
- * 直接运行：node scripts/read-server-cert.mjs /path/to/appsettings.json
+ * 退出码：0 成功，1 失败（原因写 stderr），2 用法错误
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/**
- * 去掉 JSONC 注释，但不碰字符串里的 //（例如 "https://..."）。
- * 逐字符扫描，比正则可靠。
- */
+/** 去掉 JSONC 注释，但不碰字符串里的 //（例如 "https://..."）。 */
 export function stripJsonComments(input) {
   let out = '';
   let inString = false;
@@ -61,42 +55,124 @@ export function stripJsonComments(input) {
   return out;
 }
 
+/** 去掉对象/数组末尾多余的逗号（JSON.parse 不接受）。 */
+export function stripTrailingCommas(input) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j += 1;
+      if (input[j] === '}' || input[j] === ']') continue;
+    }
+
+    out += ch;
+  }
+  return out;
+}
+
+/** 大小写不敏感地取属性（Kestrel 的配置是大小写不敏感的）。 */
+function pick(object, name) {
+  if (!object || typeof object !== 'object') return undefined;
+  if (name in object) return object[name];
+  const lower = name.toLowerCase();
+  for (const key of Object.keys(object)) {
+    if (key.toLowerCase() === lower) return object[key];
+  }
+  return undefined;
+}
+
+function resolvePath(base, value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const trimmed = value.trim();
+  return path.isAbsolute(trimmed) ? trimmed : path.resolve(base, trimmed);
+}
+
 /**
- * @returns {{ cert: string, key: string } | { pfx: true } | null}
+ * @returns {{ cert: string, key: string } | { pfx: true } | { error: string }}
  */
-export function readServerCert(configPath) {
+export function inspectServerCert(configPath) {
   let raw;
   try {
     raw = fs.readFileSync(configPath, 'utf8');
-  } catch {
-    return null;
+  } catch (error) {
+    return { error: '读不到配置文件：' + configPath };
   }
 
   let config;
   try {
-    config = JSON.parse(stripJsonComments(raw));
-  } catch {
-    return null;
+    config = JSON.parse(stripTrailingCommas(stripJsonComments(raw)));
+  } catch (error) {
+    return { error: 'JSON 解析失败（' + (error instanceof Error ? error.message : String(error)) + '）' };
   }
 
-  const entry = config?.Kestrel?.Certificates?.Default;
-  if (!entry) return null;
+  const kestrel = pick(config, 'Kestrel');
+  if (!kestrel) return { error: '配置里没有 Kestrel 段，可能不是 SyncClipboard 服务端的配置' };
+
+  let entry = pick(pick(kestrel, 'Certificates'), 'Default');
+
+  if (!entry) {
+    // 端点级证书：Endpoints.https.Certificate
+    const endpoints = pick(kestrel, 'Endpoints');
+    if (endpoints && typeof endpoints === 'object') {
+      for (const name of Object.keys(endpoints)) {
+        const endpoint = endpoints[name];
+        if (!endpoint || typeof endpoint !== 'object') continue;
+        const url = String(pick(endpoint, 'Url') || '');
+        if (!url.toLowerCase().startsWith('https')) continue;
+        const certificate = pick(endpoint, 'Certificate');
+        if (certificate) {
+          entry = certificate;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!entry) {
+    return {
+      error:
+        '没有找到证书配置：既没有 Kestrel:Certificates:Default，也没有 Endpoints.<https>.Certificate。' +
+        '如果 HTTPS 是通过环境变量（ASPNETCORE_Kestrel__Certificates__Default__Path）配置的，请用 --tls-cert/--tls-key 直接指定',
+    };
+  }
 
   const base = path.dirname(path.resolve(configPath));
-  const resolve = (value) =>
-    typeof value === 'string' && value.trim()
-      ? path.isAbsolute(value.trim())
-        ? value.trim()
-        : path.resolve(base, value.trim())
-      : null;
 
-  // PFX 用 Path + Password，没有 KeyPath
-  if (entry.Password && !entry.KeyPath) return { pfx: true };
+  if (pick(entry, 'Password') && !pick(entry, 'KeyPath')) {
+    return { pfx: true };
+  }
 
-  const cert = resolve(entry.Path);
-  const key = resolve(entry.KeyPath);
-  if (!cert || !key) return null;
+  const cert = resolvePath(base, pick(entry, 'Path'));
+  const key = resolvePath(base, pick(entry, 'KeyPath'));
+  if (!cert || !key) {
+    return { error: '证书配置缺少 Path 或 KeyPath' };
+  }
   return { cert, key };
+}
+
+/** 兼容旧接口：成功返回 {cert,key} 或 {pfx:true}，失败返回 null。 */
+export function readServerCert(configPath) {
+  const result = inspectServerCert(configPath);
+  if ('error' in result) return null;
+  return result;
 }
 
 const invokedDirectly =
@@ -108,18 +184,26 @@ if (invokedDirectly) {
     console.error('用法：node scripts/read-server-cert.mjs /path/to/appsettings.json');
     process.exit(2);
   }
-  const result = readServerCert(target);
-  if (!result) process.exit(1);
+
+  const result = inspectServerCert(target);
+
+  if ('error' in result) {
+    console.error(result.error);
+    process.exit(1);
+  }
+
   if ('pfx' in result) {
     console.error('服务端使用 PFX 证书（Path + Password），BFF 需要 PEM，请先转换：');
     console.error('  openssl pkcs12 -in cert.pfx -clcerts -nokeys -out tls.crt');
     console.error('  openssl pkcs12 -in cert.pfx -nocerts -nodes -out tls.key');
     process.exit(1);
   }
+
   if (!fs.existsSync(result.cert) || !fs.existsSync(result.key)) {
     console.error('配置里的证书文件不存在：' + result.cert + ' / ' + result.key);
     process.exit(1);
   }
+
   console.log(result.cert);
   console.log(result.key);
 }

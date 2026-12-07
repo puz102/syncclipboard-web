@@ -208,11 +208,20 @@ detect_server_cert() {
     return 1
   fi
 
-  parsed="$(node "$REPO_DIR/scripts/read-server-cert.mjs" "$config" 2>/dev/null || true)"
+  local errfile
+  errfile="$(mktemp)"
+  parsed="$(node "$REPO_DIR/scripts/read-server-cert.mjs" "$config" 2>"$errfile" || true)"
   if [ -z "$parsed" ]; then
-    warn "解析 $config 失败：可能没有配置 Kestrel:Certificates，或用了 PFX 格式"
+    warn "解析 $config 失败："
+    if [ -s "$errfile" ]; then
+      while IFS= read -r line; do
+        warn "  $line"
+      done < "$errfile"
+    fi
+    rm -f "$errfile"
     return 1
   fi
+  rm -f "$errfile"
 
   cert="$(printf '%s\n' "$parsed" | sed -n '1p')"
   key="$(printf '%s\n' "$parsed" | sed -n '2p')"

@@ -2,7 +2,12 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readServerCert, stripJsonComments } from '../../scripts/read-server-cert.mjs';
+import {
+  inspectServerCert,
+  readServerCert,
+  stripJsonComments,
+  stripTrailingCommas,
+} from '../../scripts/read-server-cert.mjs';
 
 let dir = '';
 
@@ -39,7 +44,17 @@ describe('stripJsonComments', () => {
   });
 });
 
-describe('readServerCert', () => {
+describe('stripTrailingCommas', () => {
+  it('drops commas before } and ]', () => {
+    expect(JSON.parse(stripTrailingCommas('{"a": [1, 2, ], }'))).toEqual({ a: [1, 2] });
+  });
+
+  it('keeps commas inside strings', () => {
+    expect(JSON.parse(stripTrailingCommas('{"a": "x, }", }'))).toEqual({ a: 'x, }' });
+  });
+});
+
+describe('inspectServerCert', () => {
   it('reads absolute Path and KeyPath', () => {
     const file = writeConfig(
       'abs.json',
@@ -47,7 +62,7 @@ describe('readServerCert', () => {
         Kestrel: { Certificates: { Default: { Path: path.join(dir, 'tls.crt'), KeyPath: path.join(dir, 'tls.key') } } },
       }),
     );
-    expect(readServerCert(file)).toEqual({
+    expect(inspectServerCert(file)).toEqual({
       cert: path.join(dir, 'tls.crt'),
       key: path.join(dir, 'tls.key'),
     });
@@ -64,7 +79,7 @@ describe('readServerCert', () => {
     });
   });
 
-  it('parses the official jsonc template with trailing comments', () => {
+  it('parses the official jsonc template with comments and trailing commas', () => {
     const file = writeConfig(
       'jsonc.json',
       [
@@ -73,14 +88,36 @@ describe('readServerCert', () => {
         '    "Endpoints": { "https": { "Url": "https://*:5033" } },',
         '    //"https": { "Url": "https://*:5033" }',
         '    "Certificates": {',
-        '      "Default": { "Path": "tls.crt", "KeyPath": "tls.key" } // 证书',
-        '    }',
-        '  }',
+        '      "Default": { "Path": "tls.crt", "KeyPath": "tls.key" }, // 证书',
+        '    },',
+        '  },',
         '}',
       ].join('\n'),
     );
-    const result = readServerCert(file);
-    expect(result).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+  });
+
+  it('is case-insensitive about Kestrel keys', () => {
+    const file = writeConfig(
+      'case.json',
+      JSON.stringify({ kestrel: { certificates: { default: { path: 'tls.crt', keypath: 'tls.key' } } } }),
+    );
+    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
+  });
+
+  it('supports endpoint-level certificates', () => {
+    const file = writeConfig(
+      'endpoint.json',
+      JSON.stringify({
+        Kestrel: {
+          Endpoints: {
+            http: { Url: 'http://*:5032' },
+            https: { Url: 'https://*:5033', Certificate: { Path: 'tls.crt', KeyPath: 'tls.key' } },
+          },
+        },
+      }),
+    );
+    expect(readServerCert(file)).toEqual({ cert: path.join(dir, 'tls.crt'), key: path.join(dir, 'tls.key') });
   });
 
   it('reports PFX configs instead of pretending success', () => {
@@ -88,17 +125,18 @@ describe('readServerCert', () => {
       'pfx.json',
       JSON.stringify({ Kestrel: { Certificates: { Default: { Path: 'cert.pfx', Password: 'secret' } } } }),
     );
-    expect(readServerCert(file)).toEqual({ pfx: true });
+    expect(inspectServerCert(file)).toEqual({ pfx: true });
   });
 
-  it('returns null when there is no certificate section', () => {
-    const file = writeConfig('none.json', JSON.stringify({ Kestrel: { Endpoints: { http: { Url: 'http://*:5032' } } } }));
-    expect(readServerCert(file)).toBeNull();
-  });
+  it('explains why it failed', () => {
+    const noCert = writeConfig('none.json', JSON.stringify({ Kestrel: { Endpoints: { http: { Url: 'http://*:5032' } } } }));
+    const result = inspectServerCert(noCert);
+    expect('error' in result && result.error).toContain('没有找到证书配置');
 
-  it('returns null for missing or broken files', () => {
-    expect(readServerCert(path.join(dir, 'missing.json'))).toBeNull();
     const broken = writeConfig('broken.json', '{ not json');
-    expect(readServerCert(broken)).toBeNull();
+    const brokenResult = inspectServerCert(broken);
+    expect('error' in brokenResult && brokenResult.error).toContain('JSON 解析失败');
+
+    expect(readServerCert(path.join(dir, 'missing.json'))).toBeNull();
   });
 });
