@@ -58,8 +58,15 @@ const UPSTREAM_CA = process.env.UPSTREAM_CA || '';
  * 直接连会报 ERR_TLS_CERT_ALTNAME_INVALID。给一个域名，用它做 SNI 并按它校验。
  */
 const UPSTREAM_SERVERNAME = (process.env.UPSTREAM_SERVERNAME || '').trim();
+/** 上游就在本机：连的是 127.0.0.1，证书里的域名对不上是必然的，主机名校验没有意义。 */
+const UPSTREAM_LOOPBACK =
+  UPSTREAM.hostname === '127.0.0.1' ||
+  UPSTREAM.hostname === '::1' ||
+  UPSTREAM.hostname === 'localhost' ||
+  UPSTREAM.hostname === '[::1]';
 const upstreamAgent = (() => {
-  if (!UPSTREAM_CA && !UPSTREAM_SERVERNAME) return undefined;
+  const needsAgent = UPSTREAM_CA || UPSTREAM_SERVERNAME || (UPSTREAM.protocol === 'https:' && UPSTREAM_LOOPBACK);
+  if (!needsAgent) return undefined;
   const options = { keepAlive: true };
   if (UPSTREAM_CA) {
     try {
@@ -72,6 +79,9 @@ const upstreamAgent = (() => {
   if (UPSTREAM_SERVERNAME) {
     options.servername = UPSTREAM_SERVERNAME;
     options.checkServerIdentity = (hostname, cert) => tls.checkServerIdentity(UPSTREAM_SERVERNAME, cert);
+  } else if (UPSTREAM_LOOPBACK) {
+    // 仍然校验证书链（CA 必须是可信的），只跳过主机名匹配
+    options.checkServerIdentity = () => undefined;
   }
   return new https.Agent(options);
 })();

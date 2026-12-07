@@ -275,12 +275,20 @@ if [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; then
   [ -r "$TLS_KEY" ] || die "读不到私钥：$TLS_KEY"
 fi
 
+if [ "$MODE" = "bff" ] && [ -z "$TLS_CERT" ]; then
+  warn "没有证书，BFF 将以 http 监听 $BFF_PORT。"
+  warn "Cloudflare 是 Full (strict) 时回源会 526：补 --tls-cert/--tls-key，或把 SSL 模式改成 Flexible。"
+fi
+
 # 上游是 https 但连的是回环 IP：证书 SAN 一般只写域名、不含 IP，
 # 直接连会 ERR_TLS_CERT_ALTNAME_INVALID，需要指定 SNI 与校验名
 if [ "$MODE" = "bff" ] && [ -z "$UPSTREAM_SERVERNAME" ]; then
   case "$UPSTREAM" in
     https://*)
-      if [ -n "$TLS_CERT" ] && command -v openssl >/dev/null 2>&1; then
+      up_host="$(printf '%s' "$UPSTREAM" | sed -e 's|.*://||' -e 's|/.*||' -e 's|:.*||')"
+      if [ "$up_host" = "127.0.0.1" ] || [ "$up_host" = "localhost" ] || [ "$up_host" = "::1" ]; then
+        : # 回环：BFF 会跳过主机名校验，证书链仍由 CA 校验
+      elif [ -n "$TLS_CERT" ] && command -v openssl >/dev/null 2>&1; then
         sni="$(openssl x509 -in "$TLS_CERT" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^,]*' | sed 's/^DNS://' | grep -v '^\*' | head -n1)"
         if [ -n "$sni" ]; then
           UPSTREAM_SERVERNAME="$sni"
@@ -410,6 +418,10 @@ install_bff() {
       elif [ "$UPSTREAM_CA_AUTO" = "1" ]; then
         # 内置的 Cloudflare 源服务器根证书（RSA + ECC 两套都放，叶子是哪套都能验）
         cat "$REPO_DIR/deploy/ca/cloudflare-origin-rsa.pem" "$REPO_DIR/deploy/ca/cloudflare-origin-ecc.pem" > /etc/syncclipboard-web/upstream-ca.pem
+        # 服务端用的是自签证书时，它自己就是信任锚，一并放进去
+        if [ -n "$TLS_CERT" ] && [ -f "$TLS_CERT" ]; then
+          cat "$TLS_CERT" >> /etc/syncclipboard-web/upstream-ca.pem
+        fi
         chmod 644 /etc/syncclipboard-web/upstream-ca.pem
         echo "UPSTREAM_CA=/etc/syncclipboard-web/upstream-ca.pem"
       fi
