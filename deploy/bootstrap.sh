@@ -21,6 +21,7 @@
 #   sudo bash /tmp/bootstrap.sh --ref <ref> --proxy none --mode bff --listen-port 5034
 
 set -euo pipefail
+trap 'printf "\033[1;31m[fail]\033[0m 命令执行失败（第 %s 行）：%s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 REPO_DEFAULT="puz102/syncclipboard-web"
 REF_DEFAULT="main"
@@ -116,10 +117,14 @@ tar -xzf "$SRC_TAR" -C "$TMP_DIR/src" --strip-components=1
 cd "$TMP_DIR/src"
 log "源码已解压到 $TMP_DIR/src"
 
-# ── 预构建产物（tag 发布时才有）────────────────────────────────
+# ── 预构建产物（只有 tag 发布时才有）──────────────────────────
 mkdir -p dist
 USE_PREBUILT=0
-if [ "$FORCE_SOURCE" -eq 0 ]; then
+IS_TAG=0
+case "$REF" in
+  v[0-9]*) IS_TAG=1 ;;
+esac
+if [ "$FORCE_SOURCE" -eq 0 ] && [ "$IS_TAG" -eq 1 ]; then
   DIST_TAR="$TMP_DIR/dist.tar.gz"
   DIST_PATH="https://github.com/$REPO/releases/download/$REF/syncclipboard-web-dist.tar.gz"
   if try_fetch "$DIST_TAR" "$DIST_PATH"; then
@@ -139,6 +144,9 @@ if [ "$FORCE_SOURCE" -eq 0 ]; then
 fi
 
 if [ "$USE_PREBUILT" -eq 0 ]; then
+  if [ "$IS_TAG" -eq 0 ]; then
+    log "分支 $REF 没有预构建产物，只能从源码构建（想跳过构建：加 --ref <最新 tag>）"
+  fi
   log "没有可用预构建产物，改为从源码构建"
   command -v node >/dev/null 2>&1 || die "构建需要 Node.js 20 以上：https://nodejs.org 或 apt-get install -y nodejs"
   NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
@@ -146,7 +154,7 @@ if [ "$USE_PREBUILT" -eq 0 ]; then
     die "Node.js 版本过低（当前 $(node -v)），需要 20 以上"
   fi
   command -v npm >/dev/null 2>&1 || die "缺少 npm"
-  log "安装依赖（约 100MB，只装构建所需）"
+  log "安装依赖（约 100MB，几分钟，取决于网络）"
   npm ci --no-audit --no-fund
   log "构建前端"
   npm run build
