@@ -491,6 +491,7 @@ async function handleRequest(req, res) {
         mode: SESSION_MODE ? 'session' : 'direct',
         user: session?.u ?? null,
         upstream: UPSTREAM.origin,
+        hasUpstreamCreds: Boolean(session && session.c),
       });
       return;
     }
@@ -535,6 +536,46 @@ async function handleRequest(req, res) {
       return;
     }
     sendJson(res, 405, { error: 'method not allowed' });
+    return;
+  }
+
+  // 在网页里改服务端账号：先拿它问一次上游，通过后封进会话 cookie
+  if (pathname === '/api/session/credentials') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'method not allowed' });
+      return;
+    }
+    if (!SESSION_MODE) {
+      sendJson(res, 400, { error: 'session mode is disabled on this server' });
+      return;
+    }
+    const session = readSessionCookie(req);
+    if (!session) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return;
+    }
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+    } catch {
+      sendJson(res, 400, { error: 'invalid json' });
+      return;
+    }
+    if (typeof body.user !== 'string' || !body.user || typeof body.pass !== 'string') {
+      sendJson(res, 400, { error: 'user and pass required' });
+      return;
+    }
+    if (!(await verifyUpstreamBasic(body.user, body.pass))) {
+      sendJson(res, 401, { error: 'invalid credentials' });
+      return;
+    }
+    runtimeUpstreamAuth = basicFor(body.user, body.pass);
+    sendJson(
+      res,
+      200,
+      { ok: true, user: body.user },
+      { 'Set-Cookie': sessionHeader(session.u, { u: body.user, p: body.pass }) },
+    );
     return;
   }
 

@@ -341,6 +341,21 @@ async function main() {
   check('连接状态显示已连接', (await page.textContent('.conn'))?.includes('已连接') ?? false);
   check('历史列表渲染出种子数据', (await page.locator('.item').count()) >= 4);
 
+  console.log('\n[1b] 设置页更新服务端凭据');
+  const cookies = await context.cookies(SESSION);
+  const sessionCookie = cookies
+    .filter((c) => c.name === 'scw_session')
+    .map((c) => c.name + '=' + c.value)
+    .join('; ');
+  const credsPost = (body) =>
+    fetch(SESSION + '/api/session/credentials', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: sessionCookie },
+      body: JSON.stringify(body),
+    });
+  check('错误的服务端凭据被拒绝', (await credsPost({ user: 'demo', pass: 'nope' })).status === 401);
+  check('正确的服务端凭据被接受', (await credsPost({ user: 'demo', pass: 'demo' })).status === 200);
+
   console.log('\n[2] 通过界面发送文本');
   const marker = 'E2E-' + Date.now();
   await page.fill('[data-testid="composer-input"]', marker);

@@ -49,6 +49,7 @@ export interface LoginInput {
 export interface AppActions {
   login(input: LoginInput): Promise<void>;
   logout(): Promise<void>;
+  saveUpstreamCredentials(user: string, pass: string): Promise<boolean>;
   refresh(): Promise<void>;
   loadMore(): Promise<void>;
   setFilter(patch: Partial<HistoryFilter>): void;
@@ -316,6 +317,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     blobCache.current.clear();
     dispatch({ type: 'session/logout' });
   }, []);
+
+  const saveUpstreamCredentials = useCallback(
+    async (user: string, pass: string) => {
+      const api = apiRef.current;
+      if (!api) return false;
+      try {
+        await api.updateUpstreamCredentials(user, pass);
+        notify('ok', t('settings.credsSaved'));
+        return true;
+      } catch (error) {
+        const classified = classifyError(error);
+        if (classified.kind === 'auth') {
+          notify('error', t('settings.credsRejected'));
+        } else {
+          reportError(classified);
+        }
+        return false;
+      }
+    },
+    [notify, reportError, t],
+  );
 
   const toastSent = useCallback(() => notify('ok', t('toast.sent')), [notify, t]);
 
@@ -652,6 +674,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       actions: {
         login,
         logout,
+        saveUpstreamCredentials,
         refresh: async () => {
           await refreshProfile();
           await refreshHistory(true);
@@ -687,7 +710,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
     }),
     [
-      state, t, login, logout, refreshProfile, refreshHistory, sendText, sendFiles, setCurrent,
+      state, t, login, logout, saveUpstreamCredentials, refreshProfile, refreshHistory, sendText, sendFiles, setCurrent,
       copyRecord, downloadRecord, toggleStar, togglePin, deleteRecord, bulkDelete, bulkTag, addTag,
       updateSettings, flushQueue, clearHistory, notify, loadBlobUrl, loadProfileBlob,
     ],

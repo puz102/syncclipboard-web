@@ -70,6 +70,8 @@ export interface SessionInfo {
   mode: SessionMode;
   user?: string | null;
   upstream?: string | null;
+  /** 会话里是否已经封了服务端凭据（决定设置页显示「已配置」还是「未配置」） */
+  hasUpstreamCreds?: boolean;
 }
 
 export interface Credentials {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useApp } from '../../app/AppProvider';
 import type { Locale } from '../../i18n';
 import type { ThemeMode } from '../../core/storage';
@@ -7,6 +8,17 @@ import { Dialog } from '../../ui/Dialog';
 export function SettingsDialog() {
   const { state, t, actions } = useApp();
   const open = state.dialog === 'settings';
+  const [credUser, setCredUser] = useState('');
+  const [credPass, setCredPass] = useState('');
+  const [savingCreds, setSavingCreds] = useState(false);
+
+  const saveCreds = async () => {
+    if (!credUser || !credPass || savingCreds) return;
+    setSavingCreds(true);
+    const ok = await actions.saveUpstreamCredentials(credUser, credPass);
+    setSavingCreds(false);
+    if (ok) setCredPass('');
+  };
 
   const themeOptions: Array<{ value: ThemeMode; label: string }> = [
     { value: 'dark', label: t('settings.themeDark') },
@@ -98,6 +110,39 @@ export function SettingsDialog() {
             {t('settings.flushNow')} ({state.queueSize})
           </Button>
         </section>
+
+        {state.sessionMode === 'session' ? (
+          <section className="settings__group">
+            <h3>{t('settings.creds')}</h3>
+            <p className="settings__hint">{t('settings.credsHint')}</p>
+            <div className="settings__creds">
+              <input
+                className="input"
+                placeholder={t('settings.credsUser')}
+                value={credUser}
+                onChange={(event) => setCredUser(event.target.value)}
+                autoComplete="username"
+                data-testid="creds-user"
+              />
+              <input
+                className="input"
+                type="password"
+                placeholder={t('settings.credsPass')}
+                value={credPass}
+                onChange={(event) => setCredPass(event.target.value)}
+                autoComplete="current-password"
+                data-testid="creds-pass"
+              />
+              <Button
+                size="sm"
+                onClick={() => void saveCreds()}
+                disabled={!credUser || !credPass || savingCreds}
+              >
+                {savingCreds ? t('settings.credsSaving') : t('settings.credsSave')}
+              </Button>
+            </div>
+          </section>
+        ) : null}
 
         <section className="settings__group">
           <h3>{t('settings.server')}</h3>

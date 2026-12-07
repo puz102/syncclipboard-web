@@ -197,6 +197,15 @@ export class SyncClipboardApi {
     await this.send('/api/session', { method: 'DELETE' });
   }
 
+  /** 更新会话里的服务端凭据（BFF 会先拿它验证一次上游）。 */
+  async updateUpstreamCredentials(user: string, pass: string): Promise<void> {
+    await this.json<{ ok: boolean }>('/api/session/credentials', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ user, pass }),
+    });
+  }
+
   /* ── 元信息 ─────────────────────────────────────── */
   async getServerInfo(signal?: AbortSignal): Promise<ServerInfo> {
     const [version, capabilities] = await Promise.all([
