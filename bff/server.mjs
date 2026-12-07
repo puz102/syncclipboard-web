@@ -16,11 +16,14 @@
  *  WEB_USER / WEB_PASS      开启会话模式（不设置则纯代理，浏览器直发 Basic）
  *  SESSION_SECRET           会话签名密钥（会话模式必填，建议 32 字节随机）
  *  UPSTREAM_USER/PASS       代理时注入的上游凭据（可选）
+ *  UPSTREAM_CA              https 上游的根证书（私有 CA / Origin CA）
+ *  UPSTREAM_SERVERNAME      https 上游连的是 IP 时，用哪个域名做 SNI 与证书校验
  *  POLL_MS=3000             SSE 上游轮询间隔
  *  TLS_CERT / TLS_KEY       直接对外提供 HTTPS（例如 Cloudflare Full (strict) + Origin CA）
  */
 import http from 'node:http';
 import https from 'node:https';
+import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -50,14 +53,27 @@ const TLS_KEY = process.env.TLS_KEY || '';
  * 把 CA 文件路径给它。不要用 NODE_TLS_REJECT_UNAUTHORIZED=0 关掉校验。
  */
 const UPSTREAM_CA = process.env.UPSTREAM_CA || '';
+/**
+ * 上游是 https 但连的是 127.0.0.1 时，证书 SAN 通常只写了域名，不含 IP，
+ * 直接连会报 ERR_TLS_CERT_ALTNAME_INVALID。给一个域名，用它做 SNI 并按它校验。
+ */
+const UPSTREAM_SERVERNAME = (process.env.UPSTREAM_SERVERNAME || '').trim();
 const upstreamAgent = (() => {
-  if (!UPSTREAM_CA) return undefined;
-  try {
-    return new https.Agent({ ca: fs.readFileSync(UPSTREAM_CA), keepAlive: true });
-  } catch (error) {
-    console.error('[bff] 读取 UPSTREAM_CA 失败：' + (error instanceof Error ? error.message : String(error)));
-    process.exit(1);
+  if (!UPSTREAM_CA && !UPSTREAM_SERVERNAME) return undefined;
+  const options = { keepAlive: true };
+  if (UPSTREAM_CA) {
+    try {
+      options.ca = fs.readFileSync(UPSTREAM_CA);
+    } catch (error) {
+      console.error('[bff] 读取 UPSTREAM_CA 失败：' + (error instanceof Error ? error.message : String(error)));
+      process.exit(1);
+    }
   }
+  if (UPSTREAM_SERVERNAME) {
+    options.servername = UPSTREAM_SERVERNAME;
+    options.checkServerIdentity = (hostname, cert) => tls.checkServerIdentity(UPSTREAM_SERVERNAME, cert);
+  }
+  return new https.Agent(options);
 })();
 /**
  * 挂载在子路径下（例如 CDN 路由把 https://host/clip/* 转到本服务）。
@@ -292,6 +308,7 @@ function upstreamGet(pathname, headers = {}) {
         method: 'GET',
         headers,
         agent: UPSTREAM.protocol === 'https:' ? upstreamAgent : undefined,
+        ...(UPSTREAM.protocol === 'https:' && UPSTREAM_SERVERNAME ? { servername: UPSTREAM_SERVERNAME } : {}),
       },
       (response) => {
         const chunks = [];

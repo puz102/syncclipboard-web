@@ -1,6 +1,6 @@
 {
   "name": "syncclipboard-web",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "type": "module",
   "description": "SyncClipboard Web — 产品级网页客户端：浏览器里收发剪贴板、检索历史。",

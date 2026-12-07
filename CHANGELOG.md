@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.9] - 2026-12-07
+
+### 修复
+
+- BFF 新增 `UPSTREAM_SERVERNAME`：上游是 https 且连的是 `127.0.0.1` 时，用指定域名做 SNI 与证书校验，解决 `ERR_TLS_CERT_ALTNAME_INVALID`（Origin CA 证书的 SAN 只有域名、没有 IP）
+- 安装脚本新增 `--upstream-sni`，并在 https + 回环 IP 时自动从服务端证书的 SAN 里挑一个域名
+
 ## [1.0.8] - 2026-12-07
 
 ### 新增

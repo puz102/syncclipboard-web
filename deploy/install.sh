@@ -29,6 +29,7 @@ TLS_KEY=""
 CONFIG_DIR=""
 UPSTREAM_CA=""
 UPSTREAM_CA_AUTO=0
+UPSTREAM_SERVERNAME=""
 WEB_USER_OPT=""
 WEB_PASS_OPT=""
 EXPECT_HOST=""
@@ -54,6 +55,7 @@ while [ $# -gt 0 ]; do
     --tls-cert)   TLS_CERT="$2"; shift 2 ;;
     --tls-key)    TLS_KEY="$2"; shift 2 ;;
     --upstream-ca) UPSTREAM_CA="$2"; shift 2 ;;
+    --upstream-sni) UPSTREAM_SERVERNAME="$2"; shift 2 ;;
     --expect-host) EXPECT_HOST="$2"; shift 2 ;;
     --web-user)   WEB_USER_OPT="$2"; shift 2 ;;
     --web-pass)   WEB_PASS_OPT="$2"; shift 2 ;;
@@ -273,6 +275,27 @@ if [ -n "$TLS_CERT" ] || [ -n "$TLS_KEY" ]; then
   [ -r "$TLS_KEY" ] || die "读不到私钥：$TLS_KEY"
 fi
 
+# 上游是 https 但连的是回环 IP：证书 SAN 一般只写域名、不含 IP，
+# 直接连会 ERR_TLS_CERT_ALTNAME_INVALID，需要指定 SNI 与校验名
+if [ "$MODE" = "bff" ] && [ -z "$UPSTREAM_SERVERNAME" ]; then
+  case "$UPSTREAM" in
+    https://*)
+      if [ -n "$TLS_CERT" ] && command -v openssl >/dev/null 2>&1; then
+        sni="$(openssl x509 -in "$TLS_CERT" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^,]*' | sed 's/^DNS://' | grep -v '^\*' | head -n1)"
+        if [ -n "$sni" ]; then
+          UPSTREAM_SERVERNAME="$sni"
+          log "上游是 https，用证书里的 $sni 作为 SNI 与校验名"
+        else
+          warn "上游是 https 且连的是 IP，证书里没有可直接使用的域名。"
+          warn "请补 --upstream-sni <你的域名>（例如 clip.example.com），否则会报证书名不匹配。"
+        fi
+      else
+        warn "上游是 https 且连的是 IP，可能需要 --upstream-sni <你的域名>，否则会报证书名不匹配。"
+      fi
+      ;;
+  esac
+fi
+
 DIST_DIR="$REPO_DIR/dist"
 [ -f "$DIST_DIR/index.html" ] || die "找不到 $DIST_DIR/index.html，先在仓库根目录执行 npm run build"
 
@@ -377,6 +400,9 @@ install_bff() {
       echo "UPSTREAM=$UPSTREAM"
       echo "UPSTREAM_USER="
       echo "UPSTREAM_PASS="
+      if [ -n "$UPSTREAM_SERVERNAME" ]; then
+        echo "UPSTREAM_SERVERNAME=$UPSTREAM_SERVERNAME"
+      fi
       if [ -n "$UPSTREAM_CA" ]; then
         # 上游用私有 CA（源服务器证书/自签）时，把 CA 一起放好，别关 TLS 校验
         install -m 644 -o root -g root "$UPSTREAM_CA" /etc/syncclipboard-web/upstream-ca.pem

@@ -121,6 +121,7 @@ sudo rm -rf /opt/syncclipboard-web /etc/syncclipboard-web
 - 只改 BFF 的上游：`--upstream https://127.0.0.1:5033`
 - **根证书不用自己准备**：仓库内置了 Cloudflare 源服务器根证书（RSA + ECC 两套，`deploy/ca/`），上游是 https 且没给 `--upstream-ca` 时会自动用上
 - 如果你用的是自签或别的私有 CA，再显式给 `--upstream-ca /path/to/root.pem`
+- 连的是 IP（`127.0.0.1`）而证书 SAN 只写了域名时，会报 `ERR_TLS_CERT_ALTNAME_INVALID`；脚本会从证书里自动挑一个域名做 SNI，挑不出来时用 `--upstream-sni clip.example.com` 指定
 - 代价：BFF → 服务端多一次 TLS 握手，但都在本机回环，影响可忽略
 
 ### 如果想把「网页 + API」合并到一个对外端口
