@@ -116,11 +116,24 @@ export function inspectServerCert(configPath) {
     return { error: '读不到配置文件：' + configPath };
   }
 
+  // Windows 编辑器容易留下 BOM，JSON.parse 会直接失败
+  const withoutBom = raw.replace(/^\uFEFF/, '');
+  const cleaned = stripTrailingCommas(stripJsonComments(withoutBom));
+
   let config;
   try {
-    config = JSON.parse(stripTrailingCommas(stripJsonComments(raw)));
+    config = JSON.parse(cleaned);
   } catch (error) {
-    return { error: 'JSON 解析失败（' + (error instanceof Error ? error.message : String(error)) + '）' };
+    const message = error instanceof Error ? error.message : String(error);
+    // 把出错位置附近的原文带出来，便于肉眼定位
+    const position = /position (\d+)/.exec(message);
+    let snippet = '';
+    if (position) {
+      const at = Number(position[1]);
+      const from = Math.max(0, at - 40);
+      snippet = ' 附近内容：' + JSON.stringify(cleaned.slice(from, at + 40));
+    }
+    return { error: 'JSON 解析失败（' + message + '）' + snippet };
   }
 
   const kestrel = pick(config, 'Kestrel');
