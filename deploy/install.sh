@@ -401,16 +401,30 @@ install_bff() {
   fi
 
   local envfile="/etc/syncclipboard-web/env"
+  local secret webpass old_user old_pass old_secret
+  old_user=""
+  old_pass=""
+  old_secret=""
   if [ -f "$envfile" ]; then
-    warn "$envfile 已存在，保留原有密钥与账号"
-  else
-    local secret
-    secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    local webpass
-    webpass="$(head -c 12 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+    old_user="$(sed -n 's/^WEB_USER=//p' "$envfile" | head -n1)"
+    old_pass="$(sed -n 's/^WEB_PASS=//p' "$envfile" | head -n1)"
+    old_secret="$(sed -n 's/^SESSION_SECRET=//p' "$envfile" | head -n1)"
+    warn "$envfile 已存在：保留网页账号与会话密钥，上游/证书等按本次参数重建"
+  fi
+  {
+    secret="$old_secret"
+    if [ -z "$secret" ]; then
+      secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    fi
+    webpass="$old_pass"
+    if [ -z "$webpass" ]; then
+      webpass="$(head -c 12 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+    fi
+    webuser="$old_user"
     if [ -n "$WEB_USER_OPT" ]; then
       webuser="$WEB_USER_OPT"
-    else
+    fi
+    if [ -z "$webuser" ]; then
       webuser="admin"
     fi
     if [ -n "$WEB_PASS_OPT" ]; then
@@ -466,7 +480,7 @@ install_bff() {
     else
       warn "没拿到服务端账号，请编辑 $envfile 填入 UPSTREAM_USER / UPSTREAM_PASS"
     fi
-  fi
+  }
 
   sed -e "s|__BFF_DIR__|$BFF_DIR|g" \
       -e "s|__BFF_PORT__|$BFF_PORT|g" \
