@@ -185,3 +185,35 @@ sudo openssl s_client -connect 127.0.0.1:5034 -servername webclip.example.com </
 ```
 
 两个指纹相同即一致。
+
+---
+
+## GitHub 连不上（国内网络）
+
+典型报错：`curl: (35) OpenSSL SSL_connect: Connection reset by peer`。三条路，按顺手程度排：
+
+**1. 用 jsDelivr 取脚本**（jsDelivr 在国内通常可直连，脚本内部还会自动回退镜像下载源码与产物）：
+
+```bash
+curl -fsSL https://cdn.jsdelivr.net/gh/puz102/syncclipboard-web@v1.0.4/deploy/bootstrap.sh -o /tmp/bootstrap.sh
+sudo bash /tmp/bootstrap.sh --ref v1.0.4 --proxy none --mode bff --listen-port 5034
+```
+
+**2. 指定自己的加速前缀**：
+
+```bash
+sudo bash /tmp/bootstrap.sh --ref v1.0.4 --mirror https://ghproxy.net/ --proxy none --mode bff --listen-port 5034
+```
+
+内置会依次尝试 `ghproxy.net`、`ghfast.top`、`gh-proxy.com`；`--mirror none` 表示只走直连。
+
+**3. 有代理就直接走代理**：
+
+```bash
+export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890
+curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo -E bash -s -- --ref v1.0.4 --proxy none --mode bff --listen-port 5034
+```
+
+注意 `sudo -E` 才会把代理变量传进去。
+
+实在都不通的话，把仓库打包拷到服务器（`scp` 一份工作目录即可），直接跑 `sudo ./deploy/install.sh --proxy none --mode bff --listen-port 5034`，完全不依赖网络。

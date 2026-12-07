@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.4] - 2026-12-07
+
+### 新增
+
+- 安装脚本支持 GitHub 加速镜像：源码包与 Release 产物下载失败时自动依次尝试 `ghproxy.net` / `ghfast.top` / `gh-proxy.com`
+- 新增 `--mirror PREFIX` 指定自有加速前缀，`--mirror none` 强制直连
+- 文档补充国内网络下的三种安装方式（jsDelivr 取脚本 / 指定镜像 / 走代理）
+
 ## [1.0.3] - 2026-12-07
 
 ### 修复

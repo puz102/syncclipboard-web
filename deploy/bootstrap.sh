@@ -1,29 +1,36 @@
 #!/usr/bin/env bash
 # SyncClipboard Web — 一键安装（从 GitHub 拉取并部署）
 #
-# 用法（参数顺序：本脚本自己的参数在前，其余原样透传给 deploy/install.sh）：
+# 用法（本脚本自己的参数在前，其余原样透传给 deploy/install.sh）：
 #   curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/bootstrap.sh | sudo bash -s -- \
-#     --repo <owner>/<repo> --proxy none --mode bff --listen-port 5034 \
-#     --upstream http://127.0.0.1:5032 --tls-cert /path/cert.pem --tls-key /path/key.pem
+#     --repo <owner>/<repo> --proxy none --mode bff --listen-port 5034
 #
 # 本脚本自己的参数：
 #   --repo owner/name   仓库（默认见 REPO_DEFAULT）
 #   --ref  main|v1.2.3  分支或 tag；tag 会优先使用 Release 里的预构建 dist
 #   --source            强制从源码构建（忽略预构建产物）
+#   --mirror PREFIX     自定义 GitHub 加速前缀，如 https://ghproxy.net/
+#                       传 none 表示只走直连；不传则自动尝试内置镜像
 #   --keep              保留临时目录，便于排查
 #
 # 其余参数（--mode/--proxy/--domain/--upstream/--listen-port/--tls-cert/--tls-key/
-# --web-user/--web-pass/--email/--yes ...）全部交给 deploy/install.sh。
+# --config/--web-user/--web-pass/--email/--yes ...）全部交给 deploy/install.sh。
+#
+# 国内网络拉不动 raw.githubusercontent.com 时，可先用 jsDelivr 取本脚本：
+#   curl -fsSL https://cdn.jsdelivr.net/gh/<owner>/<repo>@<ref>/deploy/bootstrap.sh -o /tmp/bootstrap.sh
+#   sudo bash /tmp/bootstrap.sh --ref <ref> --proxy none --mode bff --listen-port 5034
 
 set -euo pipefail
 
 REPO_DEFAULT="puz102/syncclipboard-web"
 REF_DEFAULT="main"
+MIRRORS_DEFAULT="https://ghproxy.net/ https://ghfast.top/ https://gh-proxy.com/"
 
 REPO="$REPO_DEFAULT"
 REF="$REF_DEFAULT"
 FORCE_SOURCE=0
 KEEP=0
+MIRRORS="$MIRRORS_DEFAULT"
 
 log()  { printf '\033[1;34m[boot]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*"; }
@@ -36,8 +43,16 @@ while [ $# -gt 0 ]; do
     --ref)    REF="$2"; shift 2 ;;
     --source) FORCE_SOURCE=1; shift ;;
     --keep)   KEEP=1; shift ;;
+    --mirror)
+      if [ "$2" = "none" ]; then
+        MIRRORS=""
+      else
+        MIRRORS="$2"
+      fi
+      shift 2
+      ;;
     -h|--help)
-      sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) break ;;
@@ -59,10 +74,41 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# 依次尝试多个 URL，第一个成功的就留下
+try_fetch() {
+  local out="$1"
+  shift
+  local url
+  for url in "$@"; do
+    if [ -z "$url" ]; then
+      continue
+    fi
+    if curl -fsSL --connect-timeout 8 --max-time 600 "$url" -o "$out" 2>/dev/null; then
+      log "下载成功：$url"
+      return 0
+    fi
+    warn "下载失败：$url"
+  done
+  return 1
+}
+
 log "仓库 $REPO @ $REF"
+
+# ── 源码包 ────────────────────────────────────────────────────
 SRC_TAR="$TMP_DIR/src.tar.gz"
-if ! curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" -o "$SRC_TAR"; then
-  die "下载源码失败：确认 --repo $REPO 与 --ref $REF 存在，且仓库是公开的"
+if ! try_fetch "$SRC_TAR" \
+  "https://codeload.github.com/$REPO/tar.gz/$REF" \
+  "https://github.com/$REPO/archive/$REF.tar.gz"; then
+  OK=0
+  for M in $MIRRORS; do
+    if try_fetch "$SRC_TAR" "$M""https://github.com/$REPO/archive/$REF.tar.gz"; then
+      OK=1
+      break
+    fi
+  done
+  if [ "$OK" -ne 1 ]; then
+    die "下载源码失败。可换用镜像：--mirror https://ghproxy.net/ ，或先手动 clone 再跑 deploy/install.sh"
+  fi
 fi
 
 mkdir -p "$TMP_DIR/src"
@@ -70,16 +116,25 @@ tar -xzf "$SRC_TAR" -C "$TMP_DIR/src" --strip-components=1
 cd "$TMP_DIR/src"
 log "源码已解压到 $TMP_DIR/src"
 
-# ── 优先使用 Release 里的预构建 dist（tag 发布时才有）────────────
+# ── 预构建产物（tag 发布时才有）────────────────────────────────
 mkdir -p dist
 USE_PREBUILT=0
 if [ "$FORCE_SOURCE" -eq 0 ]; then
   DIST_TAR="$TMP_DIR/dist.tar.gz"
-  DIST_URL="https://github.com/$REPO/releases/download/$REF/syncclipboard-web-dist.tar.gz"
-  if curl -fsSL "$DIST_URL" -o "$DIST_TAR" 2>/dev/null; then
-    tar -xzf "$DIST_TAR" -C dist
+  DIST_PATH="https://github.com/$REPO/releases/download/$REF/syncclipboard-web-dist.tar.gz"
+  if try_fetch "$DIST_TAR" "$DIST_PATH"; then
     USE_PREBUILT=1
-    log "使用预构建产物：$DIST_URL"
+  else
+    for M in $MIRRORS; do
+      if try_fetch "$DIST_TAR" "$M$DIST_PATH"; then
+        USE_PREBUILT=1
+        break
+      fi
+    done
+  fi
+  if [ "$USE_PREBUILT" -eq 1 ]; then
+    tar -xzf "$DIST_TAR" -C dist
+    log "使用预构建产物"
   fi
 fi
 
