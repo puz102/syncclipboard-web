@@ -10,6 +10,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
@@ -39,7 +40,32 @@ const SUB = `http://127.0.0.1:${SUB_PORT}`;
 const TLS = `https://127.0.0.1:${TLS_PORT}`;
 const CA_PROXY = `http://127.0.0.1:${CA_PORT}`;
 const NO_CA_PROXY = `http://127.0.0.1:${NO_CA_PORT}`;
-const CERT_PATH = path.join(ROOT, 'tests', 'fixtures', 'tls', 'cert.pem');
+// 测试用自签证书在运行时生成，仓库里不保存任何私钥
+let TLS_DIR = '';
+let TLS_CERT_PATH = '';
+let TLS_KEY_PATH = '';
+
+async function generateTestCert() {
+  const { default: selfsigned } = await import('selfsigned');
+  TLS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'scw-tls-'));
+  const pems = await selfsigned.generate(
+    [{ name: 'commonName', value: 'localhost' }],
+    {
+      days: 2,
+      keySize: 2048,
+      extensions: [
+        { name: 'basicConstraints', cA: false },
+        { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+        { name: 'extKeyUsage', serverAuth: true },
+        { name: 'subjectAltName', altNames: [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }] },
+      ],
+    },
+  );
+  TLS_CERT_PATH = path.join(TLS_DIR, 'cert.pem');
+  TLS_KEY_PATH = path.join(TLS_DIR, 'key.pem');
+  fs.writeFileSync(TLS_CERT_PATH, pems.cert);
+  fs.writeFileSync(TLS_KEY_PATH, pems.private);
+}
 
 const UP_USER = 'demo';
 const UP_PASS = 'demo';
@@ -173,6 +199,8 @@ async function main() {
     throw new Error('dist/ 不存在，请先 npm run build');
   }
 
+  await generateTestCert();
+
   procs.push(startNode(path.join(ROOT, 'mock-server.mjs'), {
     PORT: String(MOCK_PORT),
     SCW_USER: UP_USER,
@@ -243,8 +271,8 @@ async function main() {
     UPSTREAM_PASS: UP_PASS,
     COOKIE_SECURE: 'false',
     POLL_MS: '800',
-    TLS_CERT: path.join(ROOT, 'tests', 'fixtures', 'tls', 'cert.pem'),
-    TLS_KEY: path.join(ROOT, 'tests', 'fixtures', 'tls', 'key.pem'),
+    TLS_CERT: TLS_CERT_PATH,
+    TLS_KEY: TLS_KEY_PATH,
   }, 'bff-tls'));
 
   // 上游走 https + 私有 CA 的场景：TLS 反代(8809) 作为「上游」，两个 BFF 分别带/不带 CA
@@ -254,14 +282,14 @@ async function main() {
     UPSTREAM_USER: UP_USER,
     UPSTREAM_PASS: UP_PASS,
     STATIC_DIR: DIST,
-    TLS_CERT: CERT_PATH,
-    TLS_KEY: path.join(ROOT, 'tests', 'fixtures', 'tls', 'key.pem'),
+    TLS_CERT: TLS_CERT_PATH,
+    TLS_KEY: TLS_KEY_PATH,
   }, 'bff-tls-proxy'));
 
   procs.push(startNode(path.join(ROOT, 'bff', 'server.mjs'), {
     PORT: String(CA_PORT),
     UPSTREAM: 'https://127.0.0.1:' + TLS_PROXY_PORT,
-    UPSTREAM_CA: CERT_PATH,
+    UPSTREAM_CA: TLS_CERT_PATH,
     STATIC_DIR: DIST,
   }, 'bff-upstream-ca'));
 
@@ -517,6 +545,13 @@ main()
       }
     }
     await sleep(200);
+    if (TLS_DIR) {
+      try {
+        fs.rmSync(TLS_DIR, { recursive: true, force: true });
+      } catch {
+        /* ignore */
+      }
+    }
     console.log('\n' + (fail === 0 ? 'E2E ALL PASS' : 'E2E FAILED') + '  pass=' + pass + ' fail=' + fail);
     if (failures.length) {
       console.log('失败项：');
