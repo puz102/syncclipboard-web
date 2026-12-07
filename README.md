@@ -49,25 +49,30 @@ React 19 + TypeScript + Vite 构建，零运行时依赖；自带 BFF、离线�
 
 ## 一键安装（从 GitHub 拉取）
 
-完整步骤见 [docs/INSTALL.md](docs/INSTALL.md)（只需要决定 3 个值）。最短路径：
+在服务器上直接复制这一条（只需要改 `5034` 为你 CDN 回源规则里的端口）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/bootstrap.sh | sudo bash -s -- \
+curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo bash -s -- \
   --proxy none --mode bff --listen-port 5034
 ```
 
-上游地址与 TLS 证书都会自动探测：脚本试本机 5032 / 5033 / 8080 找服务端，并从服务端 `appsettings.json` 读出 `Kestrel:Certificates:Default` 的证书与私钥直接复用。探测不到时再用 `--upstream`、`--config` 或 `--tls-cert/--tls-key` 显式指定。
-
-`bootstrap.sh` 自己的参数只有四个，必须写在最前面：`--repo`（默认 `puz102/syncclipboard-web`）、`--ref`（分支或 tag）、`--source`（强制源码构建）、`--keep`（保留临时目录）。**其余参数原样透传给 `deploy/install.sh`**：`--mode`、`--proxy`、`--domain`、`--upstream`、`--upstream-ca`、`--listen-port`、`--tls-cert/--tls-key`、`--web-user/--web-pass`、`--email`、`--yes`。
-
-`--upstream` 只是 `/etc/syncclipboard-web/env` 里的一行，换端口改它 + 重启即可；不确定该填什么就跑 `node scripts/doctor.mjs --discover --ports 5032,5033`，它会探测本机端口并打印该用的组合。
-
-想锁版本就用 tag：
+国内拉不动 `raw.githubusercontent.com` 时，换成 jsDelivr：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/bootstrap.sh | sudo bash -s -- \
-  --repo <owner>/<repo> --ref v1.0.0 --proxy none --mode bff --listen-port 5034 --upstream http://127.0.0.1:5032
+curl -fsSL https://cdn.jsdelivr.net/gh/puz102/syncclipboard-web@main/deploy/bootstrap.sh -o /tmp/bootstrap.sh
+sudo bash /tmp/bootstrap.sh --proxy none --mode bff --listen-port 5034
 ```
+
+**其余全部自动**：上游地址试本机 5033 / 5032 / 8080 找服务端；TLS 证书从服务端 `appsettings.json` 读出并复用；服务端账号从同一份配置的 `AppSettings` 读出；上游是 https 时自动用内置的 Cloudflare 源服务器根证书。探测不到时才需要 `--upstream`、`--config`、`--tls-cert/--tls-key`、`--upstream-user/--upstream-pass`。
+
+想锁版本就加 `--ref`：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/puz102/syncclipboard-web/main/deploy/bootstrap.sh | sudo bash -s -- \
+  --ref v1.0.11 --proxy none --mode bff --listen-port 5034
+```
+
+`bootstrap.sh` 自己的参数（必须写在最前面）：`--repo`（默认 `puz102/syncclipboard-web`）、`--ref`、`--source`（强制源码构建）、`--mirror`（GitHub 加速前缀）、`--keep`。**其余参数原样透传给 `deploy/install.sh`**，完整列表见 [docs/INSTALL.md](docs/INSTALL.md)。
 
 ## 快速开始
 
