@@ -95,16 +95,28 @@ if [ -n "$UPSTREAM_CA" ]; then
 fi
 
 # ── 上游地址：没给就自动探测，省掉一个必填参数 ─────────────────
+# 探测某端口上是不是 SyncClipboard 服务端：
+# 200 必须带 version 字样（避免被随便一个 Web 服务骗到），401 视为需要鉴权的服务端
 probe_upstream() {
   local port="$1"
-  local code
-  code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' "http://127.0.0.1:$port/api/version" 2>/dev/null || true)"
-  if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+  local resp code
+  resp="$(curl -s -m 2 -w '\n%{http_code}' "http://127.0.0.1:$port/api/version" 2>/dev/null || true)"
+  code="$(printf '%s' "$resp" | tail -n1)"
+  if [ "$code" = "200" ] && printf '%s' "$resp" | grep -qi 'version'; then
     echo "http://127.0.0.1:$port"
     return 0
   fi
-  code="$(curl -sk -o /dev/null -m 2 -w '%{http_code}' "https://127.0.0.1:$port/api/version" 2>/dev/null || true)"
-  if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+  if [ "$code" = "401" ]; then
+    echo "http://127.0.0.1:$port"
+    return 0
+  fi
+  resp="$(curl -sk -m 2 -w '\n%{http_code}' "https://127.0.0.1:$port/api/version" 2>/dev/null || true)"
+  code="$(printf '%s' "$resp" | tail -n1)"
+  if [ "$code" = "200" ] && printf '%s' "$resp" | grep -qi 'version'; then
+    echo "https://127.0.0.1:$port"
+    return 0
+  fi
+  if [ "$code" = "401" ]; then
     echo "https://127.0.0.1:$port"
     return 0
   fi
@@ -114,8 +126,9 @@ probe_upstream() {
 if [ -z "$UPSTREAM" ]; then
   command -v curl >/dev/null 2>&1 || die "自动探测需要 curl，或显式指定 --upstream http://127.0.0.1:端口"
   log "未指定 --upstream，自动探测本机 SyncClipboard 服务端…"
-  # 只探测「服务端可能在哪」的端口；不探测 BFF 自己的监听端口，避免把自己当上游
-  for candidate in 5032 5033 8080; do
+  # 官方默认是 http://*:5033（https 端点默认注释掉），所以 5033 优先；
+  # 5032 只是有些人自己加的 http 端点，排在后面。不探测 BFF 自己的监听端口，避免回环。
+  for candidate in 5033 5032 8080; do
     if [ "$candidate" = "$BFF_PORT" ]; then
       continue
     fi
