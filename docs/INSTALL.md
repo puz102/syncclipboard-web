@@ -118,7 +118,9 @@ sudo rm -rf /opt/syncclipboard-web /etc/syncclipboard-web
 ### 如果服务端只剩一个 https 端口（5033）
 
 - 网页端**仍然是 5034**，回源规则不用改
-- 只改 BFF 的上游：`UPSTREAM=https://127.0.0.1:5033`，并给 `--upstream-ca` 根证书（私有 CA 必须）
+- 只改 BFF 的上游：`--upstream https://127.0.0.1:5033`
+- **根证书不用自己准备**：仓库内置了 Cloudflare 源服务器根证书（RSA + ECC 两套，`deploy/ca/`），上游是 https 且没给 `--upstream-ca` 时会自动用上
+- 如果你用的是自签或别的私有 CA，再显式给 `--upstream-ca /path/to/root.pem`
 - 代价：BFF → 服务端多一次 TLS 握手，但都在本机回环，影响可忽略
 
 ### 如果想把「网页 + API」合并到一个对外端口

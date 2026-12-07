@@ -2,6 +2,13 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.8] - 2026-12-07
+
+### 新增
+
+- 内置 Cloudflare 源服务器根证书（`deploy/ca/cloudflare-origin-{rsa,ecc}.pem`）
+- 上游是 https 且未指定 `--upstream-ca` 时自动使用内置根证书，连本机 https 服务端不再需要手动准备 CA
+
 ## [1.0.7] - 2026-12-07
 
 ### 修复

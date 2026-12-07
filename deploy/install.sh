@@ -28,6 +28,7 @@ TLS_CERT=""
 TLS_KEY=""
 CONFIG_DIR=""
 UPSTREAM_CA=""
+UPSTREAM_CA_AUTO=0
 WEB_USER_OPT=""
 WEB_PASS_OPT=""
 EXPECT_HOST=""
@@ -151,9 +152,13 @@ fi
 case "$UPSTREAM" in
   https://*)
     if [ -z "$UPSTREAM_CA" ]; then
-      warn "上游是 https，且很可能是私有 CA（源服务器证书/自签）。"
-      warn "若不提供 --upstream-ca <根证书>，BFF 连上游会 502。"
-      warn "同机部署更推荐改用服务端的 http 端口（例如 http://127.0.0.1:5032）。"
+      if [ -f "$REPO_DIR/deploy/ca/cloudflare-origin-rsa.pem" ]; then
+        UPSTREAM_CA_AUTO=1
+        log "上游是 https，未指定 --upstream-ca，将使用内置的 Cloudflare 源服务器根证书"
+      else
+        warn "上游是 https，且可能是私有 CA（源服务器证书/自签）。"
+        warn "不给 --upstream-ca <根证书> 的话，BFF 连上游会 502。"
+      fi
     fi
     ;;
   *)
@@ -375,6 +380,11 @@ install_bff() {
       if [ -n "$UPSTREAM_CA" ]; then
         # 上游用私有 CA（源服务器证书/自签）时，把 CA 一起放好，别关 TLS 校验
         install -m 644 -o root -g root "$UPSTREAM_CA" /etc/syncclipboard-web/upstream-ca.pem
+        echo "UPSTREAM_CA=/etc/syncclipboard-web/upstream-ca.pem"
+      elif [ "$UPSTREAM_CA_AUTO" = "1" ]; then
+        # 内置的 Cloudflare 源服务器根证书（RSA + ECC 两套都放，叶子是哪套都能验）
+        cat "$REPO_DIR/deploy/ca/cloudflare-origin-rsa.pem" "$REPO_DIR/deploy/ca/cloudflare-origin-ecc.pem" > /etc/syncclipboard-web/upstream-ca.pem
+        chmod 644 /etc/syncclipboard-web/upstream-ca.pem
         echo "UPSTREAM_CA=/etc/syncclipboard-web/upstream-ca.pem"
       fi
       echo "POLL_MS=3000"
