@@ -152,33 +152,75 @@ esac
 
 # ── 证书：没给就尝试从服务端配置里读（省掉手动找路径）──────────
 detect_server_cert() {
-  local pid dir config parsed cert key
+  local pid cmdline cand config parsed cert key
+  local candidates=""
   config=""
-  for dir in "$CONFIG_DIR" . /app/data /etc/syncclipboard; do
-    if [ -n "$dir" ] && [ -f "$dir/appsettings.json" ]; then
-      config="$dir/appsettings.json"
+
+  for cand in "$CONFIG_DIR" . /app/data /etc/syncclipboard /opt/syncclipboard; do
+    if [ -n "$cand" ]; then
+      candidates="$candidates $cand"
+    fi
+  done
+
+  # 找到服务端进程：先 pgrep，没有就退回 ps
+  pid=""
+  if command -v pgrep >/dev/null 2>&1; then
+    pid="$(pgrep -f "SyncClipboard[.]Server" 2>/dev/null | head -n1 || true)"
+  fi
+  if [ -z "$pid" ] && command -v ps >/dev/null 2>&1; then
+    pid="$(ps -eo pid=,args= 2>/dev/null | grep "SyncClipboard[.]Server" | grep -v grep | awk '{print $1}' | head -n1 || true)"
+  fi
+
+  # 从进程命令行里挖出 contentRoot、dll 所在目录、工作目录，全部作为候选
+  if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ]; then
+    cmdline="$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    cand="$(printf '%s\n' "$cmdline" | awk '/^--contentRoot$/{getline; print; exit}')"
+    if [ -n "$cand" ]; then
+      candidates="$candidates $cand"
+    fi
+    cand="$(printf '%s\n' "$cmdline" | sed -n 's/^--contentRoot=//p' | head -n1)"
+    if [ -n "$cand" ]; then
+      candidates="$candidates $cand"
+    fi
+    cand="$(printf '%s\n' "$cmdline" | grep -m1 "SyncClipboard.Server.dll" || true)"
+    if [ -n "$cand" ]; then
+      candidates="$candidates $(dirname "$cand")"
+    fi
+    cand="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+    if [ -n "$cand" ]; then
+      candidates="$candidates $cand"
+    fi
+  fi
+
+  for cand in $candidates; do
+    if [ -f "$cand/appsettings.json" ]; then
+      config="$cand/appsettings.json"
       break
     fi
   done
-  if [ -z "$config" ] && command -v pgrep >/dev/null 2>&1; then
-    pid="$(pgrep -f SyncClipboard.Server 2>/dev/null | head -n1)"
-    if [ -n "$pid" ]; then
-      dir="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
-      if [ -n "$dir" ] && [ -f "$dir/appsettings.json" ]; then
-        config="$dir/appsettings.json"
-      fi
-    fi
+
+  if [ -z "$config" ]; then
+    warn "没找到 appsettings.json，试过这些目录：$candidates"
+    return 1
   fi
-  [ -n "$config" ] || return 1
-  command -v node >/dev/null 2>&1 || return 1
+  if ! command -v node >/dev/null 2>&1; then
+    warn "找到了 $config，但没有 node，无法解析证书路径"
+    return 1
+  fi
+
   parsed="$(node "$REPO_DIR/scripts/read-server-cert.mjs" "$config" 2>/dev/null || true)"
-  [ -n "$parsed" ] || return 1
+  if [ -z "$parsed" ]; then
+    warn "解析 $config 失败：可能没有配置 Kestrel:Certificates，或用了 PFX 格式"
+    return 1
+  fi
+
   cert="$(printf '%s\n' "$parsed" | sed -n '1p')"
   key="$(printf '%s\n' "$parsed" | sed -n '2p')"
-  [ -n "$cert" ] || return 1
-  [ -n "$key" ] || return 1
-  [ -f "$cert" ] || return 1
-  [ -f "$key" ] || return 1
+  if [ -z "$cert" ] || [ -z "$key" ] || [ ! -f "$cert" ] || [ ! -f "$key" ]; then
+    warn "配置里写了证书，但文件读不到：$cert / $key"
+    return 1
+  fi
+
   TLS_CERT="$cert"
   TLS_KEY="$key"
   log "使用的配置文件：$config"
